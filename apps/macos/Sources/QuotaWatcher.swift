@@ -346,12 +346,20 @@ final class ClaudeLiveUsage {
     }
 
     func fetch(now: Date = Date()) -> Result<LiveReading, LiveFailure> {
+        let first = attempt(now: now)
+        guard case .failure(let failure) = first, failure.message == LiveFailure.notSignedIn.message else { return first }
+        // The token lasts about 8 hours and only Claude Code renews it. Have Claude Code do so now,
+        // then try once more with the token it wrote back.
+        guard Self.renewSignIn() else { return first }
+        return attempt(now: Date())
+    }
+
+    private func attempt(now: Date) -> Result<LiveReading, LiveFailure> {
         let token: String
         switch Self.credential(now: now) {
         case .token(let value): token = value
         case .expired:
-            // Claude Code refreshes this token itself the next time it runs.
-            UsageLog.write("claude: the sign-in token has expired; it renews the next time Claude Code runs")
+            UsageLog.write("claude: the sign-in token has expired")
             return .failure(.notSignedIn)
         case .missing:
             UsageLog.write("claude: no Claude Code sign-in found in the keychain, or access was not allowed")
@@ -382,6 +390,53 @@ final class ClaudeLiveUsage {
         }
         UsageLog.write("claude: live week \(reading.weekly?.usedPercent ?? -1)%")
         return .success(reading)
+    }
+
+    /// Claude Code renews its own sign-in whenever it starts. A print-mode run of a local slash
+    /// command starts it without a model turn (about 2 seconds, no tokens spent), so Claude Code
+    /// stays the only thing that ever writes its credential.
+    private static var lastRenewal = Date.distantPast
+    private static let renewalLock = NSLock()
+
+    private static func renewSignIn() -> Bool {
+        // A real sign-out cannot be fixed this way, so do not relaunch Claude on every poll.
+        renewalLock.lock()
+        guard Date().timeIntervalSince(lastRenewal) > 600 else { renewalLock.unlock(); return false }
+        lastRenewal = Date()
+        renewalLock.unlock()
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = ["\(home)/.npm-global/bin/claude", "\(home)/.local/bin/claude", "\(home)/.claude/local/claude",
+                          "\(home)/.bun/bin/claude", "\(home)/.volta/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+        guard let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            UsageLog.write("claude: cannot renew the sign-in, the claude command was not found")
+            return false
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["-p", "/usage", "--no-session-persistence"]
+        process.currentDirectoryURL = FileManager.default.temporaryDirectory
+        var environment = ProcessInfo.processInfo.environment
+        // BITLING_PROBE tells Bitling's own Claude hooks to ignore this run. The extra PATH entries
+        // let other hooks find node when Bitling was started from Finder with a bare PATH.
+        environment["BITLING_PROBE"] = "1"
+        environment["PATH"] = "/usr/local/bin:/opt/homebrew/bin:" + (environment["PATH"] ?? "/usr/bin:/bin")
+        process.environment = environment
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in finished.signal() }
+        do { try process.run() } catch {
+            UsageLog.write("claude: could not start claude to renew the sign-in")
+            return false
+        }
+        if finished.wait(timeout: .now() + 60) == .timedOut {
+            process.terminate()
+            UsageLog.write("claude: renewing the sign-in took too long and was stopped")
+            return false
+        }
+        UsageLog.write("claude: asked Claude Code to renew its sign-in")
+        return true
     }
 
     private static func credential(now: Date) -> Credential {

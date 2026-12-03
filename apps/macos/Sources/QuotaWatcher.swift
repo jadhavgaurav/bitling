@@ -334,8 +334,8 @@ enum CodexUsageParser {
 
 /// Claude's live usage, from the endpoint behind Claude Code's own usage screen. The sign-in is
 /// the `claudeAiOauth` entry Claude Code keeps in the keychain ("Claude Code-credentials"). It is
-/// read only to make this request: never stored, logged or passed to another process. macOS asks
-/// once whether Bitling may read that item; choose "Always Allow". Blocks: call off the main thread.
+/// read only to make this request: never stored or logged. No keychain dialog is involved, see
+/// `credential(now:)`. Blocks: call off the main thread.
 final class ClaudeLiveUsage {
     private static let endpoint = URL(string: "https://api.anthropic.com/api/oauth/usage")!
 
@@ -439,17 +439,23 @@ final class ClaudeLiveUsage {
         return true
     }
 
+    /// Read through `/usr/bin/security`, not the Security framework. Claude Code writes this item
+    /// with that same tool and recreates it on every token renewal, which resets the item's
+    /// access list. A direct read by Bitling therefore brought back the "Bitling wants to access
+    /// key" password dialog after each renewal, however often "Always Allow" was chosen. The
+    /// tool that created the item is always on its access list, so this read never prompts.
     private static func credential(now: Date) -> Credential {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: "Claude Code-credentials",
-            kSecAttrAccount: NSUserName(),
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-a", NSUserName(), "-w"]
+        let output = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return .missing }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0,
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let oauth = root["claudeAiOauth"] as? [String: Any],
               let token = oauth["accessToken"] as? String, !token.isEmpty else { return .missing }

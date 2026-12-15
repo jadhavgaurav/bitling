@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Bitling.Alarms;
 using Bitling.Usage;
 
 // Expected values mirror tests/quota.test.mjs (the macOS parser tests) so both ports agree.
@@ -71,6 +72,28 @@ bool Stale(int minutesOld) =>
 Check(!Stale(0) && !Stale(14), "a reading under 15 minutes old is live");
 Check(Stale(16) && Stale(600), "a reading over 15 minutes old is stale");
 Check(!QuotaMerge.IsStale(new QuotaWindow(14, null, now.AddMinutes(5).ToUnixTimeMilliseconds()), now), "a reading stamped in the future is not stale");
+
+// Alarms: mirrors tests/alarm-schedule.test.mjs. 2026-12-14 is a Monday.
+Alarm Make(string repeat, int[]? days = null, int hour = 12, int minute = 30, bool enabled = true) =>
+    new() { Id = "a", Label = "Lunch", Hour = hour, Minute = minute, Repeat = repeat, Days = days ?? Array.Empty<int>(), Enabled = enabled };
+DateTime On(int day, int h, int m) => new(2026, 12, day, h, m, 0);
+Check(AlarmSchedule.Next(On(14, 12, 0), Make("once")) == On(14, 12, 30), "a one-time alarm later today rings today");
+Check(AlarmSchedule.Next(On(14, 12, 31), Make("once")) == On(15, 12, 30), "a one-time alarm already past today rings tomorrow");
+Check(AlarmSchedule.Next(On(14, 12, 30), Make("once")) == On(15, 12, 30), "the exact minute is not rung twice");
+Check(AlarmSchedule.Next(On(14, 13, 0), Make("daily")) == On(15, 12, 30), "daily rings again tomorrow");
+Check(AlarmSchedule.Next(On(16, 9, 0), Make("days", new[] { 2 })) == On(21, 12, 30), "Monday only, asked on a Wednesday, rings next Monday");
+Check(AlarmSchedule.Next(On(18, 20, 0), Make("days", new[] { 2, 3, 4, 5, 6 })) == On(21, 12, 30), "weekdays skip the weekend");
+Check(AlarmSchedule.Next(On(14, 9, 0), Make("days")) is null, "chosen days with none chosen never rings");
+Check(AlarmSchedule.Next(On(14, 9, 0), Make("daily", enabled: false)) is null, "a switched-off alarm never rings");
+Check(AlarmSchedule.Next(On(14, 9, 0), Make("daily", hour: 25)) is null, "an impossible hour never rings");
+Check(AlarmSchedule.Next(On(14, 9, 0), Make("hourly")) is null, "an unknown repeat never rings");
+var legacy = Alarm.ParseList("""[{"id":"x","label":"Old","hour":8,"minute":0,"repeat":"daily","days":[],"enabled":true}]""");
+Check(legacy?[0].Style == "glow" && legacy[0].Icon == "", "an alarm saved without a look gets Glow and no emoji");
+var styled = new Alarm { Id = "s", Label = "L", Hour = 8, Repeat = "once", Style = "disco", Icon = "  🍽️x " }.Sanitized();
+Check(styled?.Style == "glow" && styled.Icon == "🍽️", "an unknown look falls back to Glow and the emoji is trimmed to one");
+var messy = new Alarm { Label = "   ", Hour = 9, Minute = 5, Repeat = "days", Days = new[] { 9, 3, 3, 0 } }.Sanitized();
+Check(messy?.Label == "Alarm" && messy.Days.SequenceEqual(new[] { 3 }) && messy.Id.Length > 0, "a blank message becomes Alarm, bad days are dropped, an id is made");
+Check(Alarm.ParseList("not json") is null && Alarm.ParseList("") is null, "malformed input is no list");
 
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 return failures == 0 ? 0 : 1;

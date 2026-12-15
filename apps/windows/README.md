@@ -162,3 +162,19 @@ Win32 samplers have not been run on Windows. See the checklist below.
    post-connect state all work?
 10. Restart the app: does saved state (name, stage, needs) survive, confirming
     `AppSettings`'s JSON-file persistence round-trips correctly?
+
+## Alarms
+
+The control room's Alarms tab (shared with the macOS app, `apps/macos/web/panel.html`) sets any
+number of reminders: a message, a time, one time / every day / chosen days, an optional emoji
+and a look (glow, confetti, ripple, banner, or surprise). When one rings, a click-through layer
+animates over the screen, a card offers Dismiss and Snooze 5 min, the system sound repeats every
+12 seconds, and the pet says the message.
+
+- `Alarms/Alarm.cs` is the model and the "when does it next ring" rule, with no UI, so
+  `Bitling.Windows.Checks` covers it. `Alarms/AlarmCenter.cs` saves the list in `settings.json`
+  and rings on time, including after the PC wakes (up to 10 minutes late). `Alarms/AlarmFlash.cs`
+  draws the screen takeover in code.
+- With Windows animations turned off, every look is a still image.
+- Checked by compiling and by the pure-logic checks only. The screen takeover itself has not
+  been seen on a Windows machine.

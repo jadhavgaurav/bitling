@@ -236,6 +236,7 @@ public partial class PetWindow : Window
 
     // MARK: Bridge (host -> page)
 
+    public void Speak(string text) => Js($"petNative.speak({JsInterop.EncodeString(text)})");
     public void PatAction() => Js("petNative.action('pat')");
     public void FeedAction() => Js("petNative.action('feed')");
     public void PlayAction() => Js("petNative.action('play')");

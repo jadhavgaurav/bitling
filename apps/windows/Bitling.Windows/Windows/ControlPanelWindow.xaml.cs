@@ -12,6 +12,10 @@ public partial class ControlPanelWindow : Window
 {
     /// Fired for every button, chip and link in the panel.
     public event Action<string>? ActionRequested;
+    /// The whole alarm list as JSON, sent each time the Alarms tab changes it.
+    public event Action<string>? AlarmsChanged;
+    /// One alarm as JSON, to preview on screen without saving it.
+    public event Action<string>? AlarmPreviewRequested;
     /// Asked for a fresh payload whenever the page is ready or the window comes back.
     public Func<JsonObject>? StateProvider { get; set; }
 
@@ -64,6 +68,12 @@ public partial class ControlPanelWindow : Window
             case "ready": _ready = true; Refresh(); break;
             case "action":
                 if (body["value"]?.GetValue<string>() is { } value) ActionRequested?.Invoke(value);
+                break;
+            case "alarms":
+                if (body["value"]?.GetValue<string>() is { } list) AlarmsChanged?.Invoke(list);
+                break;
+            case "alarmTest":
+                if (body["value"]?.GetValue<string>() is { } alarm) AlarmPreviewRequested?.Invoke(alarm);
                 break;
         }
     }

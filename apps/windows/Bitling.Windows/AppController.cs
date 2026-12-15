@@ -10,6 +10,7 @@
 using System.Text.Json.Nodes;
 using System.Web;
 using System.Windows;
+using Bitling.Alarms;
 using Bitling.Auth;
 using Bitling.Models;
 using Bitling.Native;
@@ -34,6 +35,8 @@ sealed class AppController : IDisposable
     private readonly SystemMonitor _system = new();
     private readonly QuotaWatcher _quota = new();
     private readonly UsageTray _usageTray = new();
+    private readonly AlarmCenter _alarms = new();
+    private readonly AlarmFlash _alarmFlash = new();
     private const string UsageTrayKey = "showUsageTray";
     private readonly ActivityLog _activity = new();
     private readonly Dictionary<string, DateTime> _recentEvents = new();
@@ -51,6 +54,10 @@ sealed class AppController : IDisposable
 
         _panel.StateProvider = BuildPanelPayload;
         _panel.ActionRequested += OnPanelAction;
+        _panel.AlarmsChanged += json => { _alarms.Replace(json); _panel.Refresh(); };
+        _panel.AlarmPreviewRequested += json => { if (Alarm.ParseOne(json) is { } alarm) RingAlarm(alarm); };
+        _alarms.Fired += alarm => { RingAlarm(alarm); _panel.Refresh(); };
+        _alarms.Start();
 
         _git.OnEvent += DeliverGitEvent;
         _git.OnStatus += e => _petWindow.DeliverGitStatus(e);
@@ -185,8 +192,17 @@ sealed class AppController : IDisposable
                 ["version"] = version,
             },
             ["species"] = _petWindow.SpeciesCatalogue.DeepClone(),
+            ["alarms"] = _alarms.ToJsonArray(),
             ["events"] = _activity.ToJsonArray(),
         };
+    }
+
+    private void RingAlarm(Alarm alarm)
+    {
+        var time = DateTime.Today.AddHours(alarm.Hour).AddMinutes(alarm.Minute).ToString("t");
+        _alarmFlash.Show(alarm.Label, time, alarm.Style, alarm.Icon, WindowInterop.DpiScale(_petWindow),
+            () => _alarms.Snooze(alarm, AlarmFlash.SnoozeMinutes));
+        _petWindow.Speak(alarm.Label);
     }
 
     private void OnPanelAction(string action)
@@ -518,6 +534,8 @@ sealed class AppController : IDisposable
     public void Dispose()
     {
         _panelRefreshTimer?.Stop();
+        _alarmFlash.Close();
+        _alarms.Dispose();
         _system.Dispose();
         _quota.Dispose();
         _usageTray.Dispose();

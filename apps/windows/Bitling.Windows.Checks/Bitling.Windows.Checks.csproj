@@ -14,6 +14,7 @@
     <Compile Include="..\Bitling.Windows\Usage\QuotaModels.cs" Link="Usage\QuotaModels.cs" />
     <Compile Include="..\Bitling.Windows\Usage\UsageColor.cs" Link="Usage\UsageColor.cs" />
     <Compile Include="..\Bitling.Windows\Usage\UsageParsers.cs" Link="Usage\UsageParsers.cs" />
+    <Compile Include="..\Bitling.Windows\Alarms\Alarm.cs" Link="Alarms\Alarm.cs" />
   </ItemGroup>
 
 </Project>

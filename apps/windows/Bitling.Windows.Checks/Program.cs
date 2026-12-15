@@ -95,5 +95,30 @@ var messy = new Alarm { Label = "   ", Hour = 9, Minute = 5, Repeat = "days", Da
 Check(messy?.Label == "Alarm" && messy.Days.SequenceEqual(new[] { 3 }) && messy.Id.Length > 0, "a blank message becomes Alarm, bad days are dropped, an id is made");
 Check(Alarm.ParseList("not json") is null && Alarm.ParseList("") is null, "malformed input is no list");
 
+// Claude's saved sign-in and the usage endpoint's answer: mirrors tests/claude-signin.test.mjs.
+var signedNow = DateTimeOffset.UtcNow;
+var nowMs = signedNow.ToUnixTimeMilliseconds();
+string Credentials(string access, string refresh, long? expires, long? refreshExpires) =>
+    new JsonObject { ["claudeAiOauth"] = new JsonObject
+    {
+        ["accessToken"] = access, ["refreshToken"] = refresh, ["expiresAt"] = expires, ["refreshTokenExpiresAt"] = refreshExpires,
+    } }.ToJsonString();
+var validSignIn = ClaudeSignIn.Parse(Credentials("a", "r", nowMs + 3_600_000, nowMs + 86_400_000), signedNow);
+Check(validSignIn.Kind == ClaudeSignInKind.Token && validSignIn.Token == "a", "a valid token is used");
+Check(ClaudeSignIn.Parse(Credentials("a", "r", nowMs - 1000, nowMs + 86_400_000), signedNow).Kind == ClaudeSignInKind.Expired,
+    "an expired token that can still be renewed is told apart");
+Check(ClaudeSignIn.Parse(Credentials("", "", null, nowMs - 1000), signedNow).Kind == ClaudeSignInKind.SignedOut, "an emptied sign-in is signed out");
+Check(ClaudeSignIn.Parse(Credentials("a", "r", nowMs - 1000, nowMs - 1000), signedNow).Kind == ClaudeSignInKind.SignedOut,
+    "a lapsed refresh token is signed out");
+Check(ClaudeSignIn.Parse("""{ "mcpOAuth": {} }""", signedNow).Kind == ClaudeSignInKind.SignedOut, "a file without Claude's sign-in is signed out");
+Check(ClaudeSignIn.Parse(null, signedNow).Kind == ClaudeSignInKind.Unreadable && ClaudeSignIn.Parse("not json", signedNow).Kind == ClaudeSignInKind.Unreadable,
+    "a missing or garbled file is unreadable, not signed out");
+var endpoint = ClaudeEndpointParser.Parse("""{ "five_hour": null, "seven_day": { "utilization": 17.0, "resets_at": "2026-12-20T05:30:00.000000+00:00" } }""", signedNow);
+Check(endpoint?.Weekly?.UsedPercent == 17 && endpoint.Weekly.ResetsAtMs == new DateTimeOffset(2026, 12, 20, 5, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(),
+    "the weekly figure and reset time are read from seven_day");
+Check(ClaudeEndpointParser.Parse("""{ "seven_day": { "utilization": 140 } }""", signedNow)?.Weekly?.UsedPercent == 100, "over 100 is clamped");
+Check(ClaudeEndpointParser.Parse("""{ "five_hour": {} }""", signedNow) is null && ClaudeEndpointParser.Parse("nope", signedNow) is null,
+    "no weekly figure is no reading");
+
 Console.WriteLine(failures == 0 ? "all checks passed" : $"{failures} check(s) failed");
 return failures == 0 ? 0 : 1;

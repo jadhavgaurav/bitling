@@ -65,7 +65,9 @@ sealed class UsageTray : IDisposable
         var ram = Whole(_system.Memory);
         // A stale Claude figure is the last one that worked: it is greyed and marked "~".
         var claudeStale = _claude.Weekly is { } week && QuotaMerge.IsStale(week, DateTimeOffset.Now);
-        _icon.Text = $"Claude {(claudeStale ? "~" : "")}{Label(claude)}  CPU {Label(cpu)}  RAM {Label(ram)}";
+        // Signed out and nothing current to show: say what to do instead of an old figure.
+        var claudeText = NeedsClaudeSignIn ? "sign in" : $"{(claudeStale ? "~" : "")}{Label(claude)}";
+        _icon.Text = $"Claude {claudeText}  CPU {Label(cpu)}  RAM {Label(ram)}";
         // Redraw only when a shown number changed: most seconds nothing has.
         var key = $"{claude}|{claudeStale}|{cpu}|{ram}";
         if (key != _drawnKey)
@@ -78,6 +80,10 @@ sealed class UsageTray : IDisposable
         }
         _popup?.Update(new UsageSnapshot(_system, _claude, _codex));
     }
+
+    private bool NeedsClaudeSignIn =>
+        _claude.LiveStatus == LiveFailure.SignedOut.Message
+        && (_claude.Weekly is not { } week || QuotaMerge.IsStale(week, DateTimeOffset.Now));
 
     private static string Label(int? percent) => percent is { } value ? $"{value}%" : "--";
 
@@ -129,7 +135,14 @@ sealed class UsageTray : IDisposable
     {
         _menu.Items.Clear();
         void Line(string text) => _menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(text) { Enabled = false });
-        Line($"Claude: {(_claude.Weekly is { } week ? $"week {Label(Whole(week.UsedPercent))} used" : "no recent usage data")}");
+        Line($"Claude: {(_claude.Weekly is { } week ? $"week {Label(Whole(week.UsedPercent))} used" : "no recent usage data")}"
+            + (_claude.LiveStatus == LiveFailure.SignedOut.Message ? " (Claude Code is signed out)" : ""));
+        if (_claude.LiveStatus == LiveFailure.SignedOut.Message)
+        {
+            var signIn = new System.Windows.Forms.ToolStripMenuItem("Sign in to Claude Code…");
+            signIn.Click += (_, _) => ClaudeLiveUsage.StartSignIn();
+            _menu.Items.Add(signIn);
+        }
         if (_codex.FiveHour is not null || _codex.Weekly is not null)
         {
             var parts = new[]

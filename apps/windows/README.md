@@ -126,10 +126,16 @@ menu's "Usage in the tray" switches it on and off. The pet's own usage HUD stays
 
 - `Usage/SystemMonitor.cs` samples CPU (`GetSystemTimes`) and memory (`GlobalMemoryStatusEx`,
   total minus available, which is Task Manager's "In use") once a second.
-- `Usage/LiveUsage.cs` asks `claude -p /usage` every 5 minutes and `codex app-server` every
-  minute. Unlike macOS there is no log-file fallback: a missing or signed-out tool shows as
-  "Not live", never as an old number. A Claude figure older than 15 minutes is greyed and
-  marked `~`.
+- `Usage/LiveUsage.cs` reads Claude's weekly figure from the usage endpoint every 5 minutes,
+  using the token Claude Code saved in `%USERPROFILE%\.claude\.credentials.json` (or under
+  `CLAUDE_CONFIG_DIR`). It only reads that file. When the token has lapsed it starts
+  `claude -p /usage`, at most every 10 minutes, so Claude Code renews it. When Claude Code has
+  no sign-in left, the tray says `Claude sign in` and the right-click menu has "Sign in to
+  Claude Code…", which opens a console running `claude auth login`. It asks `codex app-server`
+  every minute. Unlike macOS there is no log-file fallback: a missing or signed-out tool shows
+  as "Not live", never as an old number. A Claude figure older than 15 minutes is greyed and
+  marked `~`. The credentials file location on Windows is from Claude Code's documentation and
+  has not been confirmed on a real install.
 - The pure logic (parsers, colours, merge, staleness) is in `Usage/UsageParsers.cs` and
   `Usage/UsageColor.cs`, and is checked on any OS with the .NET SDK by
   `Bitling.Windows.Checks` (`tests/windows-usage.test.mjs` runs it).

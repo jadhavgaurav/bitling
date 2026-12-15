@@ -23,6 +23,8 @@ public sealed record LiveReading(string? Plan, QuotaWindow? FiveHour, QuotaWindo
 /// <param name="RetryAfter">How long to leave the tool alone before asking again.</param>
 public sealed record LiveFailure(string Message, TimeSpan RetryAfter)
 {
+    // Claude Code has no sign-in left to renew: only the user can fix it, so the tray says so.
+    public static readonly LiveFailure SignedOut = new("Claude Code is signed out", TimeSpan.FromSeconds(120));
     public static readonly LiveFailure NotSignedIn = new("sign in to Claude Code for live usage", TimeSpan.FromSeconds(120));
     // Short, because Claude Code updates itself by replacing its binary, which is missing for a moment.
     public static readonly LiveFailure ClaudeMissing = new("the claude command was not found", TimeSpan.FromSeconds(120));

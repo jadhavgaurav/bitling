@@ -109,6 +109,52 @@ public static class CodexUsageParser
         node is JsonValue value && value.TryGetValue<double>(out var number) ? number : null;
 }
 
+public enum ClaudeSignInKind { Token, Expired, SignedOut, Unreadable }
+
+/// <summary>What Claude Code's saved sign-in (its credentials file) allows: a usable token, a lapsed one that
+/// Claude Code can renew, or nothing left to renew. Ported from ClaudeSignIn in QuotaWatcher.swift.</summary>
+public readonly record struct ClaudeSignIn(ClaudeSignInKind Kind, string? Token = null)
+{
+    public static ClaudeSignIn Parse(string? json, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new(ClaudeSignInKind.Unreadable);
+        JsonObject? root;
+        try { root = JsonNode.Parse(json) as JsonObject; } catch (System.Text.Json.JsonException) { return new(ClaudeSignInKind.Unreadable); }
+        if (root is null) return new(ClaudeSignInKind.Unreadable);
+        if (root["claudeAiOauth"] is not JsonObject oauth) return new(ClaudeSignInKind.SignedOut);
+
+        var nowMs = now.ToUnixTimeMilliseconds();
+        var access = Text(oauth["accessToken"]);
+        if (access.Length > 0 && (Number(oauth["expiresAt"]) is not { } expires || expires > nowMs))
+            return new(ClaudeSignInKind.Token, access);
+        var renewable = Text(oauth["refreshToken"]).Length > 0
+            && (Number(oauth["refreshTokenExpiresAt"]) is not { } refreshExpires || refreshExpires > nowMs);
+        return new(renewable ? ClaudeSignInKind.Expired : ClaudeSignInKind.SignedOut);
+    }
+
+    private static string Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+    private static double? Number(JsonNode? node) => node is JsonValue v && v.TryGetValue<double>(out var d) ? d : null;
+}
+
+public static class ClaudeEndpointParser
+{
+    /// <summary>`seven_day.utilization` is the weekly all-models percentage the usage screen shows and
+    /// `seven_day.resets_at` is when that week resets. The five hour window is not in the answer.</summary>
+    public static LiveReading? Parse(string json, DateTimeOffset now)
+    {
+        JsonObject? root;
+        try { root = JsonNode.Parse(json) as JsonObject; } catch (System.Text.Json.JsonException) { return null; }
+        if (root?["seven_day"] is not JsonObject week
+            || week["utilization"] is not JsonValue used || !used.TryGetValue<double>(out var percent)) return null;
+        double? resetsAt = null;
+        if (week["resets_at"] is JsonValue reset && reset.TryGetValue<string>(out var text)
+            && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var when))
+            resetsAt = when.ToUnixTimeMilliseconds();
+        var window = new QuotaWindow(Math.Clamp(percent, 0, 100), resetsAt, now.ToUnixTimeMilliseconds());
+        return new LiveReading(null, null, window, now);
+    }
+}
+
 public static class QuotaMerge
 {
     /// <summary>How long the last live reading is still worth showing, marked stale, when refreshing fails.</summary>

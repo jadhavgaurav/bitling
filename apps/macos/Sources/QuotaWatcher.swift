@@ -226,6 +226,7 @@ struct LiveFailure: Error {
     let retryAfter: TimeInterval
 
     static let notSignedIn = LiveFailure(message: "sign in to Claude Code for live usage", retryAfter: 120)
+    static let signedOut = LiveFailure(message: "Claude Code is signed out", retryAfter: 120)
     static let claudeSilent = LiveFailure(message: "claude did not answer", retryAfter: 60)
     static let codexMissing = LiveFailure(message: "the codex command was not found", retryAfter: 3600)
     static let codexSilent = LiveFailure(message: "codex did not answer", retryAfter: 120)
@@ -335,15 +336,36 @@ enum CodexUsageParser {
 /// Claude's live usage, from the endpoint behind Claude Code's own usage screen. The sign-in is
 /// the `claudeAiOauth` entry Claude Code keeps in the keychain ("Claude Code-credentials"). It is
 /// read only to make this request: never stored or logged. No keychain dialog is involved, see
-/// `credential(now:)`. Blocks: call off the main thread.
-final class ClaudeLiveUsage {
-    private static let endpoint = URL(string: "https://api.anthropic.com/api/oauth/usage")!
+/// `keychainEntry()`. Blocks: call off the main thread.
+/// What Claude Code's keychain entry allows. A lapsed or emptied sign-in cannot be renewed by
+/// running Claude; only `claude auth login` brings it back.
+enum ClaudeSignIn {
+    case token(String)
+    case expired
+    case signedOut
+    case unreadable
 
-    private enum Credential {
-        case token(String)
-        case expired
-        case missing
+    static func parse(_ data: Data?, now: Date) -> ClaudeSignIn {
+        guard let data, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .unreadable }
+        guard let oauth = root["claudeAiOauth"] as? [String: Any] else { return .signedOut }
+        let nowMs = now.timeIntervalSince1970 * 1000
+        let access = oauth["accessToken"] as? String ?? ""
+        if !access.isEmpty, (oauth["expiresAt"] as? Double).map({ $0 > nowMs }) ?? true { return .token(access) }
+        let renewable = !(oauth["refreshToken"] as? String ?? "").isEmpty
+            && ((oauth["refreshTokenExpiresAt"] as? Double).map { $0 > nowMs } ?? true)
+        return renewable ? .expired : .signedOut
     }
+}
+
+final class ClaudeLiveUsage {
+    static var claudePath: String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["\(home)/.npm-global/bin/claude", "\(home)/.local/bin/claude", "\(home)/.claude/local/claude",
+                "\(home)/.bun/bin/claude", "\(home)/.volta/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    private static let endpoint = URL(string: "https://api.anthropic.com/api/oauth/usage")!
 
     func fetch(now: Date = Date()) -> Result<LiveReading, LiveFailure> {
         let first = attempt(now: now)
@@ -356,13 +378,16 @@ final class ClaudeLiveUsage {
 
     private func attempt(now: Date) -> Result<LiveReading, LiveFailure> {
         let token: String
-        switch Self.credential(now: now) {
+        switch ClaudeSignIn.parse(Self.keychainEntry(), now: now) {
         case .token(let value): token = value
         case .expired:
             UsageLog.write("claude: the sign-in token has expired")
             return .failure(.notSignedIn)
-        case .missing:
-            UsageLog.write("claude: no Claude Code sign-in found in the keychain, or access was not allowed")
+        case .signedOut:
+            UsageLog.write("claude: Claude Code is signed out; run claude auth login")
+            return .failure(.signedOut)
+        case .unreadable:
+            UsageLog.write("claude: could not read the Claude Code sign-in from the keychain")
             return .failure(.notSignedIn)
         }
 
@@ -404,10 +429,7 @@ final class ClaudeLiveUsage {
         guard Date().timeIntervalSince(lastRenewal) > 600 else { renewalLock.unlock(); return false }
         lastRenewal = Date()
         renewalLock.unlock()
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let candidates = ["\(home)/.npm-global/bin/claude", "\(home)/.local/bin/claude", "\(home)/.claude/local/claude",
-                          "\(home)/.bun/bin/claude", "\(home)/.volta/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
-        guard let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+        guard let path = claudePath else {
             UsageLog.write("claude: cannot renew the sign-in, the claude command was not found")
             return false
         }
@@ -444,7 +466,7 @@ final class ClaudeLiveUsage {
     /// access list. A direct read by Bitling therefore brought back the "Bitling wants to access
     /// key" password dialog after each renewal, however often "Always Allow" was chosen. The
     /// tool that created the item is always on its access list, so this read never prompts.
-    private static func credential(now: Date) -> Credential {
+    private static func keychainEntry() -> Data? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         process.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-a", NSUserName(), "-w"]
@@ -452,15 +474,10 @@ final class ClaudeLiveUsage {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return .missing }
+        do { try process.run() } catch { return nil }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        guard process.terminationStatus == 0,
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let oauth = root["claudeAiOauth"] as? [String: Any],
-              let token = oauth["accessToken"] as? String, !token.isEmpty else { return .missing }
-        if let expiresMs = oauth["expiresAt"] as? Double, expiresMs / 1000 <= now.timeIntervalSince1970 { return .expired }
-        return .token(token)
+        return process.terminationStatus == 0 ? data : nil
     }
 
     /// `seven_day.utilization` is the weekly all-models percentage the usage screen shows, and

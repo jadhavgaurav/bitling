@@ -131,6 +131,10 @@ final class ActivityLog {
 final class ControlPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// Fired for every button, chip and link in the panel.
     var onAction: ((String) -> Void)?
+    /// The whole alarm list as JSON, sent each time the Alarms tab changes it.
+    var onAlarms: ((String) -> Void)?
+    /// One alarm as JSON, to preview on screen without saving it.
+    var onAlarmTest: ((String) -> Void)?
     /// Asked for a fresh payload whenever the page is ready or the window comes back.
     var stateProvider: (() -> [String: Any])?
 
@@ -214,6 +218,10 @@ final class ControlPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         case "action":
             guard let value = body["value"] as? String else { return }
             onAction?(value)
+        case "alarms":
+            if let json = body["value"] as? String { onAlarms?(json) }
+        case "alarmTest":
+            if let json = body["value"] as? String { onAlarmTest?(json) }
         default:
             break
         }

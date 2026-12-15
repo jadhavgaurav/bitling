@@ -131,6 +131,35 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .row.tall{height:42px;align-items:center}
 
+  /* ------------------------------------------------------------------ alarms */
+  .aform{display:grid;gap:12px;padding:2px 16px 4px}
+  .aform label,.aform .afield{display:grid;gap:5px;font-size:10.5px;color:var(--faint)}
+  .aform input{all:unset;box-sizing:border-box;height:30px;padding:0 10px;background:var(--raise);
+    border:1px solid var(--line);border-radius:5px;color:var(--ink);font:12px var(--sans);color-scheme:dark}
+  .aform input[type=time]{font-family:var(--mono);width:130px}
+  .aform input:focus{border-color:var(--accent)}
+  .seg,.days{display:flex;gap:4px}
+  .seg.wrap{flex-wrap:wrap}
+  .seg button,.days button,.abtn{padding:6px 11px;border-radius:5px;background:var(--raise);
+    color:var(--dim);border:1px solid var(--line);font-size:11.5px}
+  .days button{width:30px;padding:6px 0;text-align:center}
+  .seg button:hover,.days button:hover,.abtn:hover{color:var(--ink)}
+  .seg button[aria-pressed="true"],.days button[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
+  .aact{display:flex;gap:6px}
+  .abtn.pri{background:var(--accent);border-color:var(--accent);color:#0d0e12;font-weight:500}
+  .abtn.pri:hover{color:#0d0e12;filter:brightness(1.08)}
+  .aerr{margin:0;color:var(--red);font-size:11px}
+  .aerr[hidden],.days[hidden],.abtn[hidden]{display:none}
+  #alList .row.tall{cursor:default}
+  #alList .k{cursor:pointer}
+  #alList .row.off .k,#alList .row.off .n{opacity:.45}
+  #alList .row.editing{background:rgba(126,231,215,.06);box-shadow:0 0 0 16px rgba(126,231,215,.06)}
+  #alList .v button{font-size:10.5px;color:var(--faint);padding:4px 0}
+  #alList .v button:hover{color:var(--accent)}
+  #alList .v button.del:hover{color:var(--red)}
+  #alList .v button.sw[aria-pressed="true"]{color:var(--accent)}
+  .alblank{padding:10px 0 18px;color:var(--faint);font-size:11.5px;line-height:1.7}
+
   /* ------------------------------------------------------------------ roster */
   .roster{display:grid;gap:8px;padding:0 16px}
   .pick{display:grid;grid-template-columns:42px 1fr auto;gap:12px;align-items:center;
@@ -247,6 +276,7 @@
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="activity" aria-selected="true">Activity</button>
       <button role="tab" data-tab="pets" aria-selected="false">Pets</button>
+      <button role="tab" data-tab="alarms" aria-selected="false">Alarms</button>
       <button role="tab" data-tab="setup" aria-selected="false">Setup</button>
     </nav>
   </header>
@@ -443,6 +473,58 @@
         </div>
       </div>
     </div>
+  </section>
+
+  <!-- ================================================================== alarms -->
+  <section class="pane scroll" id="paneAlarms" hidden>
+    <div class="rule" id="alFormTitle">New alarm</div>
+    <form class="aform" id="alForm" autocomplete="off">
+      <label for="alLabel">Message
+        <input id="alLabel" type="text" maxlength="60" value="">
+      </label>
+      <label for="alTime">Time
+        <input id="alTime" type="time" value="13:00" required>
+      </label>
+      <div class="afield">
+        <span>Repeat</span>
+        <div class="seg" id="alKind" role="group" aria-label="Repeat">
+          <button type="button" data-kind="once" aria-pressed="true">One time</button>
+          <button type="button" data-kind="daily" aria-pressed="false">Every day</button>
+          <button type="button" data-kind="days" aria-pressed="false">Chosen days</button>
+        </div>
+        <div class="days" id="alDays" role="group" aria-label="Days" hidden>
+          <button type="button" data-day="2" aria-pressed="false" title="Monday">M</button>
+          <button type="button" data-day="3" aria-pressed="false" title="Tuesday">T</button>
+          <button type="button" data-day="4" aria-pressed="false" title="Wednesday">W</button>
+          <button type="button" data-day="5" aria-pressed="false" title="Thursday">T</button>
+          <button type="button" data-day="6" aria-pressed="false" title="Friday">F</button>
+          <button type="button" data-day="7" aria-pressed="false" title="Saturday">S</button>
+          <button type="button" data-day="1" aria-pressed="false" title="Sunday">S</button>
+        </div>
+      </div>
+      <div class="afield">
+        <span>Look</span>
+        <div class="seg wrap" id="alStyle" role="group" aria-label="Look">
+          <button type="button" data-style="glow" aria-pressed="true">Glow</button>
+          <button type="button" data-style="confetti" aria-pressed="false">Confetti</button>
+          <button type="button" data-style="ripple" aria-pressed="false">Ripple</button>
+          <button type="button" data-style="banner" aria-pressed="false">Banner</button>
+          <button type="button" data-style="surprise" aria-pressed="false">Surprise me</button>
+        </div>
+      </div>
+      <label for="alIcon">Emoji (optional, rains down with confetti and rides the banner)
+        <input id="alIcon" type="text" maxlength="4" value="" style="width:70px">
+      </label>
+      <div class="aact">
+        <button type="submit" class="abtn pri" id="alSave">Add alarm</button>
+        <button type="button" class="abtn" id="alPreview">Preview</button>
+        <button type="button" class="abtn" id="alCancel" hidden>Cancel</button>
+      </div>
+      <p class="aerr" id="alError" role="alert" hidden></p>
+    </form>
+
+    <div class="rule">Your alarms</div>
+    <div class="rows" id="alList"></div>
   </section>
 
   <!-- =================================================================== setup -->
@@ -1083,7 +1165,7 @@
   document.addEventListener('click', (e) => {
     const tab = e.target.closest('[data-tab]');
     if (tab) {
-      const panes = { activity: '#paneActivity', pets: '#panePets', setup: '#paneSetup' };
+      const panes = { activity: '#paneActivity', pets: '#panePets', alarms: '#paneAlarms', setup: '#paneSetup' };
       for (const b of document.querySelectorAll('[data-tab]')) {
         const on = b === tab;
         b.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -1178,7 +1260,157 @@
     }
   });
 
-  window.panel = { update(next) { data = next || data; render(); } };
+  // ------------------------------------------------------------------ alarms
+  // The form is static and the list is redrawn only when it really changed, because the
+  // host pushes a fresh payload often and a redraw would wipe what is being typed.
+  const al = { list: [], sig: '', editId: null, kind: 'once', style: 'glow', days: new Set() };
+  const STYLE_NAMES = { glow: 'Glow', confetti: 'Confetti', ripple: 'Ripple', banner: 'Banner', surprise: 'Surprise' };
+  const DAY_NAMES = { 1: 'Sun', 2: 'Mon', 3: 'Tue', 4: 'Wed', 5: 'Thu', 6: 'Fri', 7: 'Sat' };
+
+  function alTime(a) {
+    const h = a.hour % 12 || 12;
+    return `${h}:${String(a.minute).padStart(2, '0')} ${a.hour < 12 ? 'AM' : 'PM'}`;
+  }
+  function alRepeat(a) {
+    if (a.repeat === 'once') return 'One time';
+    if (a.repeat === 'daily') return 'Every day';
+    const days = [2, 3, 4, 5, 6, 7, 1].filter((d) => (a.days || []).includes(d));
+    if (days.length === 5 && !days.includes(1) && !days.includes(7)) return 'Weekdays';
+    return days.map((d) => DAY_NAMES[d]).join(', ') || 'No days chosen';
+  }
+  function alCommit(list) {
+    al.list = list;
+    al.sig = JSON.stringify(list);
+    send('alarms', al.sig);
+    alRenderList();
+  }
+  function alSetKind(kind) {
+    al.kind = kind;
+    for (const b of document.querySelectorAll('#alKind [data-kind]')) b.setAttribute('aria-pressed', b.dataset.kind === kind ? 'true' : 'false');
+    $('#alDays').hidden = kind !== 'days';
+  }
+  function alSetStyle(style) {
+    al.style = style;
+    for (const b of document.querySelectorAll('#alStyle [data-style]')) b.setAttribute('aria-pressed', b.dataset.style === style ? 'true' : 'false');
+  }
+  function alSetDays(days) {
+    al.days = new Set(days);
+    for (const b of document.querySelectorAll('#alDays [data-day]')) b.setAttribute('aria-pressed', al.days.has(Number(b.dataset.day)) ? 'true' : 'false');
+  }
+  function alReset() {
+    al.editId = null;
+    $('#alLabel').value = '';
+    $('#alTime').value = '13:00';
+    alSetKind('once');
+    alSetStyle('glow');
+    $('#alIcon').value = '';
+    alSetDays([]);
+    $('#alFormTitle').firstChild.nodeValue = 'New alarm';
+    $('#alSave').textContent = 'Add alarm';
+    $('#alCancel').hidden = true;
+    $('#alError').hidden = true;
+    alRenderList();
+  }
+  function alFromForm() {
+    const [h, m] = ($('#alTime').value || '').split(':').map(Number);
+    const err = $('#alError');
+    const fail = (msg) => { err.textContent = msg; err.hidden = false; return null; };
+    if (!Number.isInteger(h) || !Number.isInteger(m)) return fail('Pick a time first.');
+    if (al.kind === 'days' && al.days.size === 0) return fail('Choose at least one day, or switch to One time or Every day.');
+    err.hidden = true;
+    const old = al.list.find((a) => a.id === al.editId);
+    return {
+      id: al.editId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+      label: $('#alLabel').value.trim() || 'Alarm',
+      hour: h, minute: m, repeat: al.kind,
+      days: al.kind === 'days' ? [...al.days].sort() : [],
+      enabled: old ? old.enabled : true,
+      style: al.style,
+      icon: [...$('#alIcon').value.trim()][0] || '',
+    };
+  }
+  function alRenderList() {
+    const box = $('#alList');
+    if (!al.list.length) {
+      box.innerHTML = '<p class="alblank">No alarms yet. Add one above, for example "Lunch time" at 1:00 PM, every day.</p>';
+      return;
+    }
+    const sorted = [...al.list].sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));
+    box.innerHTML = sorted.map((a) => `
+      <div class="row tall${a.enabled ? '' : ' off'}${a.id === al.editId ? ' editing' : ''}" data-id="${esc(a.id)}">
+        <span class="k" data-edit title="Edit this alarm">${a.icon ? esc(a.icon) + ' ' : ''}${esc(a.label)}<small>${esc(alRepeat(a))}, ${esc(STYLE_NAMES[a.style] || 'Glow')}</small></span>
+        <span class="v">
+          <span class="n">${esc(alTime(a))}</span>
+          <button type="button" class="sw" data-toggle aria-pressed="${a.enabled}">${a.enabled ? 'on' : 'off'}</button>
+          <button type="button" class="del" data-remove>delete</button>
+        </span>
+      </div>`).join('');
+  }
+  function syncAlarms() {
+    const sig = JSON.stringify(data.alarms || []);
+    if (sig === al.sig) return;
+    al.sig = sig;
+    al.list = data.alarms || [];
+    alRenderList();
+  }
+
+  $('#alKind').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kind]');
+    if (b) alSetKind(b.dataset.kind);
+  });
+  $('#alStyle').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-style]');
+    if (b) alSetStyle(b.dataset.style);
+  });
+  $('#alDays').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-day]');
+    if (!b) return;
+    const d = Number(b.dataset.day);
+    if (al.days.has(d)) al.days.delete(d); else al.days.add(d);
+    alSetDays(al.days);
+  });
+  $('#alForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const alarm = alFromForm();
+    if (!alarm) return;
+    alCommit(al.editId ? al.list.map((a) => (a.id === alarm.id ? alarm : a)) : [...al.list, alarm]);
+    alReset();
+  });
+  $('#alPreview').addEventListener('click', () => {
+    const alarm = alFromForm();
+    if (!alarm) return;
+    send('alarmTest', JSON.stringify(alarm));   // previews what is in the form, saved or not
+  });
+  $('#alCancel').addEventListener('click', alReset);
+  $('#alList').addEventListener('click', (e) => {
+    const row = e.target.closest('[data-id]');
+    if (!row) return;
+    const id = row.dataset.id;
+    if (e.target.closest('[data-remove]')) {
+      if (al.editId === id) alReset();
+      alCommit(al.list.filter((a) => a.id !== id));
+    } else if (e.target.closest('[data-toggle]')) {
+      alCommit(al.list.map((a) => (a.id === id ? { ...a, enabled: !a.enabled } : a)));
+    } else if (e.target.closest('[data-edit]')) {
+      const a = al.list.find((x) => x.id === id);
+      if (!a) return;
+      al.editId = id;
+      $('#alLabel').value = a.label;
+      $('#alTime').value = `${String(a.hour).padStart(2, '0')}:${String(a.minute).padStart(2, '0')}`;
+      alSetKind(a.repeat);
+      alSetStyle(a.style || 'glow');
+      $('#alIcon').value = a.icon || '';
+      alSetDays(a.days || []);
+      $('#alFormTitle').firstChild.nodeValue = 'Editing alarm';
+      $('#alSave').textContent = 'Save changes';
+      $('#alCancel').hidden = false;
+      $('#alError').hidden = true;
+      alRenderList();
+    }
+  });
+  alRenderList();
+
+  window.panel = { update(next) { data = next || data; render(); syncAlarms(); } };
   window.addEventListener('resize', drawTimeline);
 
   let last = performance.now();

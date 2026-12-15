@@ -244,7 +244,7 @@ def build(source: Path, target: Path) -> None:
         "  // ---------------------------------------------------------------- boot\n",
         "  // ---------------------------------------------------------------- host bridge\n"
         "  window.petNative = {\n"
-        "    setWindowRooftops(list) {\n      setSpideyRooftops(list);\n    },\n    setUserActive(active) {\n      setSpideyUserActive(active);\n    },\n    floorInset(value) {\n      const inset = Number(value);\n      if (!Number.isFinite(inset)) return;\n      floorInset = Math.max(0, inset);\n      resize();\n    },\n    stageSize(value) {\n"
+        "    setWindowRooftops(list) {\n      setSpideyRooftops(list);\n    },\n    setUserActive(active) {\n      setSpideyUserActive(active);\n    },\n    floorInset(value) {\n      const inset = Number(value);\n      if (!Number.isFinite(inset)) return;\n      floorInset = Math.max(0, inset);\n      resize();\n    },\n    speak(text) {\n      say(String(text).slice(0, 80), 8000);\n    },\n    stageSize(value) {\n"
         "      const size = Number(value);\n"
         "      if (!Number.isFinite(size)) return;\n"
         "      shenron.size = clamp(size, 0.45, 2);\n"

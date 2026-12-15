@@ -200,10 +200,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private let usageCPUItem = NSMenuItem(title: "CPU: measuring…", action: nil, keyEquivalent: "")
     private let usageRAMItem = NSMenuItem(title: "Memory: measuring…", action: nil, keyEquivalent: "")
     private let usageDiskItem = NSMenuItem(title: "Disk: measuring…", action: nil, keyEquivalent: "")
+    private let claudeSignInItem = NSMenuItem(title: "Sign in to Claude Code…", action: nil, keyEquivalent: "")
     private let petHudItem = NSMenuItem(title: "Show usage above the pet", action: nil, keyEquivalent: "")
     private var petUsageHud = UserDefaults.standard.object(forKey: "petUsageHud") as? Bool ?? false
     private let overlay = Overlay()
     private let panel = ControlPanel()
+    private let alarms = AlarmCenter()
+    private let alarmFlash = AlarmFlash()
     private var dockIconEnabled = UserDefaults.standard.object(forKey: dockIconDefaultsKey) as? Bool ?? true
     private let activity = ActivityLog()
     private var swarmEnabled = UserDefaults.standard.object(forKey: "swarmOnDesktop") as? Bool ?? true
@@ -321,6 +324,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
         panel.stateProvider = { [weak self] in self?.panelPayload() ?? [:] }
         panel.onAction = { [weak self] action in self?.handlePanelAction(action) }
+        panel.onAlarms = { [weak self] json in
+            self?.alarms.replace(fromJSON: json)
+            self?.panel.refresh()
+        }
+        panel.onAlarmTest = { [weak self] json in
+            if let data = json.data(using: .utf8), let alarm = try? JSONDecoder().decode(Alarm.self, from: data) {
+                self?.fireAlarm(alarm)
+            }
+        }
+        alarms.onFire = { [weak self] alarm in
+            self?.fireAlarm(alarm)
+            self?.panel.refresh()
+        }
+        alarms.start()
         timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer!, forMode: .common)
         NotificationCenter.default.addObserver(
@@ -787,8 +804,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 "version": version,
             ],
             "species": speciesCatalogue,
+            "alarms": alarms.dictionaries,
             "events": activity.entries.map(\.asDictionary),
         ]
+    }
+
+    private func fireAlarm(_ alarm: Alarm) {
+        var parts = DateComponents()
+        parts.hour = alarm.hour
+        parts.minute = alarm.minute
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        formatter.dateStyle = .none
+        let time = Calendar.current.date(from: parts).map(formatter.string(from:)) ?? ""
+        alarmFlash.show(title: alarm.label, time: time, style: alarm.style, icon: alarm.icon) { [weak self] in
+            self?.alarms.snooze(alarm, minutes: AlarmFlash.snoozeMinutes)
+        }
+        js("petNative.speak(\(jsString(alarm.label)))")
     }
 
     private func handlePanelAction(_ action: String) {
@@ -1075,6 +1107,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             usageMenu.addItem(entry)
         }
         usageMenu.addItem(.separator())
+        claudeSignInItem.target = self
+        claudeSignInItem.action = #selector(signInToClaude)
+        claudeSignInItem.isHidden = true
+        usageMenu.addItem(claudeSignInItem)
         petHudItem.target = self
         petHudItem.action = #selector(togglePetUsageHud)
         petHudItem.state = petUsageHud ? .on : .off
@@ -1107,7 +1143,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let data = quota.latestData
         let claudeWeek = data?.claude.weekly
         let claudeStale = claudeWeek?.isStale() ?? false
-        if showClaudeQuota { append("Claude", claudeWeek?.usedPercent, stale: claudeStale) }
+        // Signed out, an old figure from the desktop app's history says nothing: ask for the sign-in.
+        let signedOut = data?.claude.liveStatus == LiveFailure.signedOut.message
+        if showClaudeQuota {
+            if signedOut && (claudeWeek == nil || claudeStale) {
+                title.append(NSAttributedString(string: "Claude sign in", attributes: labelAttributes))
+            } else {
+                append("Claude", claudeWeek?.usedPercent, stale: claudeStale)
+            }
+        }
         append("CPU", latestSystem?.cpu)
         append("RAM", latestSystem?.memory)
         append("Disk", latestSystem?.disk)
@@ -1124,6 +1168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
         button.toolTip = claudeStale ? "Claude's figure is the last one read, not live. CPU and memory are live."
             : "Claude usage, CPU and memory"
+        claudeSignInItem.isHidden = !(showClaudeQuota && signedOut)
         usageClaudeItem.isHidden = !showClaudeQuota
         usageCodexItem.isHidden = !showCodexQuota
         usageCPUItem.title = latestSystem?.cpu.map { "CPU: \(Int($0.rounded()))% used" } ?? "CPU: measuring…"
@@ -1132,6 +1177,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let free = latestSystem?.diskFreeBytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "?"
             return "Disk: \(Int(percent.rounded()))% full, \(free) free"
         } ?? "Disk: measuring…"
+    }
+
+    /// `claude auth login` asks questions and opens the browser, so it runs in a Terminal window.
+    @objc private func signInToClaude() {
+        guard let claude = ClaudeLiveUsage.claudePath else { return }
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent("bitling-claude-sign-in.command")
+        do {
+            try "#!/bin/zsh -l\n'\(claude)' auth login\n".write(to: script, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        } catch {
+            UsageLog.write("claude: could not prepare the sign-in window")
+            return
+        }
+        NSWorkspace.shared.open(script)
     }
 
     @objc private func togglePetUsageHud() {

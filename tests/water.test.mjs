@@ -17,7 +17,7 @@ async function withPet(body) {
     const generated = join(directory, 'pet.html');
     await run('python3', ['packages/pet-engine/scripts/make_pet_html.py', 'apps/macos/web/bitling.html', generated]);
     const html = (await readFile(generated, 'utf8')).replace('  // ---------------------------------------------------------------- boot',
-      `window.__water = { water, state, pet, update, draw, petTap, drink, canvas, WATER_SHOW, frameGapMs, particles, spawn };
+      `window.__water = { water, state, pet, update, draw, petTap, drink, canvas, WATER_SHOW, frameGapMs, particles, spawn, SPECIES, WATER_SCENES, waterSquash };
   // ---------------------------------------------------------------- boot`);
     const page = await browser.newPage({ viewport: { width: 360, height: 400 } });
     await page.addInitScript(() => {
@@ -225,4 +225,54 @@ test('the page redraws at full rate only while the pet is held', () => withPet(a
   assert.ok(Math.abs(gaps.particles - 1000 / 30) < 0.01, 'hearts and sparks are fine at 30 too');
   assert.equal(gaps.held, 0);
   assert.ok(Math.abs(gaps.hovering - 1000 / 30) < 0.01, 'a hovering pet is still calm');
+}));
+
+test('every pet asks for water its own way, on either side, and tidies up after the drink', () => withPet(async (page) => {
+  page.on('pageerror', (error) => assert.fail(error.message));
+  const species = await page.evaluate(() => Object.keys(window.__water.SPECIES));
+  assert.ok(species.length >= 12);
+  for (const id of species) {
+    await page.evaluate((s) => {
+      const w = window.__water;
+      window.petNative.setSpecies(s);
+      window.petNative.water({ on: true, active: true, minutes: 90 });
+      w.state.asleep = false; w.state.thirst = 0; w.water.drinkT = 0;
+      for (let i = 0; i < 40; i++) w.update(0.05);
+      w.draw();
+    }, id);
+    const before = await countWater(page);
+    const shown = await page.evaluate((s) => {
+      const w = window.__water;
+      const own = w.WATER_SCENES[s];
+      w.state.thirst = 1;
+      for (const [x, facing] of [[40, 1], [320, -1], [180, 1]]) { w.pet.x = x; w.pet.facing = facing; w.draw(); }
+      return { lines: own ? own.line.length : 0 };
+    }, id);
+    assert.ok(shown.lines > 0, `${id} has no water scene of its own`);
+    assert.ok(await countWater(page) - before > 20 || id === 'ironman', `${id} shows no water when thirsty`);
+    const shape = await page.evaluate(() => {
+      const w = window.__water;
+      window.petNative.drank();
+      for (let i = 0; i < 60; i++) { w.update(0.05); w.draw(); }
+      return { drinkT: w.water.drinkT, squash: w.waterSquash() };
+    });
+    assert.deepEqual(shape, { drinkT: 0, squash: [1, 1] }, `${id} did not recover`);
+  }
+}));
+
+test('Olaf melts as thirst grows and freezes back up after a drink', () => withPet(async (page) => {
+  const r = await page.evaluate(() => {
+    const w = window.__water;
+    window.petNative.setSpecies('olaf');
+    window.petNative.water({ on: true, active: true, minutes: 90 });
+    const height = (thirst) => { w.state.thirst = thirst; return w.waterSquash()[1]; };
+    const out = { fine: height(0.4), some: height(0.75), full: height(1) };
+    w.state.asleep = true; out.asleep = w.waterSquash()[1]; w.state.asleep = false;
+    w.drink(); out.justDrank = w.waterSquash()[1];
+    w.water.drinkT = 0; out.after = w.waterSquash()[1];
+    return out;
+  });
+  assert.ok(r.fine === 1 && r.some < 1 && r.full < r.some, JSON.stringify(r));
+  assert.ok(Math.abs(r.justDrank - r.full) < 0.001, 'he refreezes from where he had melted to, without a jump');
+  assert.ok(r.asleep === 1 && r.after === 1);
 }));

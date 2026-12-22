@@ -14,8 +14,7 @@
     --good:#4fb587;
     --warn:#e69a4a;
     --shadow:0 10px 30px rgba(34,72,77,.16);
-    --bubble:#ffffff;
-    --bubble-ink:#22484d;
+    --bubble-ink:#1d2a2e;
     --hover:rgba(34,72,77,.09);
   }
   :root[data-sky="night"]{
@@ -66,8 +65,9 @@
   .dock .wake{display:none}
   .dock.asleep .wake{display:block}
   .dock.asleep .moon{display:none}
-  .bubble{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:var(--bubble);color:var(--bubble-ink);font-family:Fredoka,'Atkinson Hyperlegible',sans-serif;font-weight:500;font-size:17px;padding:8px 14px;border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.14);pointer-events:none;white-space:nowrap;animation:pop .25s cubic-bezier(.2,1.4,.4,1)}
-  .bubble::after{content:"";position:absolute;left:var(--tail,50%);bottom:-6px;width:12px;height:12px;background:var(--bubble);transform:translateX(-50%) rotate(45deg);border-radius:2px}
+  /* Only the lettering lives here. The balloon itself is drawn to suit the pet: see drawBalloon. */
+  .bubble{position:absolute;left:0;top:0;transform:translate(-50%,-100%);color:var(--bubble-ink);font-family:'Atkinson Hyperlegible',system-ui,sans-serif;font-weight:700;font-size:16px;padding:9px 16px 10px;pointer-events:none;white-space:nowrap;animation:pop .18s ease-out}
+  .bubble svg{position:absolute;left:0;top:0;z-index:-1;overflow:visible}
   @keyframes pop{from{transform:translate(-50%,-100%) scale(.6);opacity:0}}
   dialog{border:none;border-radius:22px;padding:22px 24px;width:min(92vw,360px);background:var(--panel);color:var(--ink);box-shadow:var(--shadow);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
   dialog::backdrop{background:rgba(20,26,51,.45)}
@@ -130,9 +130,7 @@
   html.desktop #stage{cursor:default;will-change:transform}
   /* width:max-content keeps the bubble from being squeezed into a column when the pet
      stands near the right edge of the window. */
-  html.desktop .bubble{white-space:normal;width:max-content;max-width:calc(100vw - 16px);text-align:center;font-size:15px;padding:6px 11px;line-height:1.25}
-  .bubble.olaf-theme{background:linear-gradient(180deg,rgba(248,253,255,0.97) 0%,rgba(222,243,255,0.95) 100%);color:#102a43;border:1.5px solid rgba(112,202,255,0.8);box-shadow:0 10px 28px rgba(14,76,128,0.22),0 0 0 1px rgba(255,255,255,0.8) inset,0 0 18px rgba(125,211,252,0.45)}
-  .bubble.olaf-theme::after{background:rgba(224,244,255,0.97);bottom:-7px;border-right:1.5px solid rgba(112,202,255,0.8);border-bottom:1.5px solid rgba(112,202,255,0.8);border-radius:0 0 3px 0;clip-path:polygon(100% 0,100% 100%,0 100%)}
+  html.desktop .bubble{white-space:normal;width:max-content;max-width:min(264px,calc(100vw - 20px));text-align:center;text-wrap:balance;font-size:14px;padding:9px 16px 10px;line-height:1.3}
   .quota-hud {
     position: absolute;
     left: 0;
@@ -3574,7 +3572,7 @@
     const sy = 1 + sq * 0.48 - (windup ? 0.06 : 0);
     const angle = olafState.bank + olafState.pitch * f + danceSway + spinRot + (pet.tilt || 0);
     const headY = -r * OLAF_HEAD.height + olafState.headOffY;
-    const headAngle = olafState.lookX * 0.055 + olafState.headRot + olafState.idleTilt;
+    const headAngle = olafState.lookX * 0.055 + olafState.headRot + olafState.idleTilt + waterLook() * 0.13;
     const sin = Math.sin(angle), cos = Math.cos(angle);
     const worldX = pet.x - sin * sy * headY;
     const worldY = pet.y + bob + cos * sy * headY;
@@ -3709,7 +3707,7 @@
       "Hi everyone! I'm Olaf and I like warm hugs!",
       "Come here! Warm hug incoming!",
       "Some people are worth melting for!",
-      "Ooh, I love hugs! Wait—do you have warm hands?",
+      "Ooh, I love hugs! Wait, do you have warm hands?",
     ]), 2600);
     saveState();
   }
@@ -3721,7 +3719,7 @@
     olafState.noseDetached = false;
     state.olafStats.sneezes += 1;
     audio.olafSneeze();
-    say(pick(["Ah... ah... ACHOO!!", "Whoa—my nose!", "Did somebody sprinkle pepper?", "Excuse me! Lost my carrot again!"]), 2400);
+    say(pick(["Ah... ah... ACHOO!!", "Whoa, my nose!", "Did somebody sprinkle pepper?", "Excuse me! Lost my carrot again!"]), 2400);
     saveState();
   }
 
@@ -3994,6 +3992,7 @@
     if (pet.working || pet.deploying) return 'focused';
     if (state.energy < 25) return 'sleepy';
     if (state.joy < 25 || state.full < 20) return 'hopeful';
+    if (waterNeed() > 0.25) return 'hopeful';
     if (o.lastCursorValid && Math.abs(o.lookX) + Math.abs(o.lookY) > 0.45) return 'curious';
     return 'smile';
   }
@@ -4078,7 +4077,20 @@
     const curVy = olafState.lastCursorValid ? (pointer.y - olafState.lastCursorY) / Math.max(0.008, dt) : 0;
     const curSpeed = Math.hypot(curVx, curVy);
 
-    if (activeCur && !state.asleep) {
+    // Bugs outrank the cursor: he watches the one he is after, then the snowball on its way to it.
+    const thrown = olafState.snowballs[olafState.snowballs.length - 1];
+    const prey = state.asleep || pet.held || pet.carried ? null
+      : resolveOlafTargetBug() || (thrown ? { x: thrown.tx, y: thrown.ty } : null);
+    if (prey) {
+      const pose = olafPose(r);
+      const eyes = pose.point(pose.turn, OLAF_HEAD.eyeY + pose.lift);
+      const lookK = Math.min(1, dt * 11);
+      olafState.lookX = lerp(olafState.lookX, clamp((prey.x - eyes.x) / (r * 3.5), -1, 1), lookK);
+      olafState.lookY = lerp(olafState.lookY, clamp((prey.y - eyes.y) / (r * 3.5), -1, 1), lookK);
+      if (Math.abs(prey.x - pet.x) > 2) pet.facing = prey.x >= pet.x ? 1 : -1;
+      olafState.hugReach = lerp(olafState.hugReach, olafState.hugT > 0 ? 1 : 0, Math.min(1, dt * 7));
+      olafState.lastCursorValid = false;
+    } else if (activeCur && !state.asleep) {
       const pose = olafPose(r);
       const eyes = pose.point(pose.turn, OLAF_HEAD.eyeY + pose.lift);
       const dxCur = pointer.x - eyes.x;
@@ -4166,7 +4178,7 @@
       olafState.vy = lerp(olafState.vy, desiredVy, accel);
       pet.x = clamp(pet.x + olafState.vx * dt, marginX, W - marginX);
       pet.y = clamp(pet.y + olafState.vy * dt, minY, maxY);
-      if (Math.abs(olafState.vx) > 22 && !activeCur && !pet.zapAim) {
+      if (Math.abs(olafState.vx) > 22 && !activeCur && !prey) {
         pet.facing = olafState.vx >= 0 ? 1 : -1;
       }
       pet.ax = pet.x; pet.fx = pet.x; pet.fy = pet.y;
@@ -5376,7 +5388,7 @@
     voice: {
       hello: [
         "Hi everyone, I'm Olaf and I like warm hugs!",
-        "Merry Christmas! Wait—do you have warm hands?",
+        "Merry Christmas! Wait, do you have warm hands?",
         "Oh! Look at that! A brand new screen to snow on!",
         "Yay! Let's build a snowman… wait, that's me!",
       ],
@@ -5399,7 +5411,7 @@
       bored: [
         "Want to have a snowball fight?",
         "I wonder what I'd look like with a golden tan…",
-        "Hey! Move your mouse near me—I want a warm hug!",
+        "Hey! Move your mouse near me. I want a warm hug!",
         "Should I pop my head off again? Watch this!",
       ],
       petted: [
@@ -5411,7 +5423,7 @@
       eat: [
         "Yum! Tastes like peppermint and sunshine!",
         "Mmm! Extra frosty!",
-        "Wait—I don't even have a stomach, and that was delicious!",
+        "Wait, I don't even have a stomach, and that was delicious!",
       ],
       zapped: [
         "Snowball direct hit!",
@@ -5421,7 +5433,7 @@
       ],
       play: [
         "Snowball fight! You can't dodge my flurry!",
-        "Watch me fly—no wings needed!",
+        "Watch me fly! No wings needed!",
         "Wheee! Let it snow!",
       ],
       working: [
@@ -5435,7 +5447,7 @@
         "Time for hot cocoa!",
       ],
       testFail: [
-        "Uh oh—those bugs look grouchy! Snowball time!",
+        "Uh oh, those bugs look grouchy! Snowball time!",
         "Oh no, my nose popped! Let's fix those!",
         "Don't worry, I'm throwing extra big snowballs!",
       ],
@@ -5451,7 +5463,7 @@
       ],
       held: [
         "Wheee! Look, I'm flying EVEN higher!",
-        "Careful with the twigs—don't drop my head!",
+        "Careful with the twigs, don't drop my head!",
         "Is this what reindeer feel like?",
       ],
       night: [
@@ -6065,6 +6077,102 @@
   // ---------------------------------------------------------------- bubble
   const bubble = $('#bubble');
   let bubbleUntil = 0;
+
+  // Every pet talks in a balloon of its own: [shape, paper, shade, ink]. The shade is a solid lip
+  // along the bottom, the same hard-edged shading the pets are drawn with.
+  const BALLOONS = {
+    olaf: ['ice', '#e4f2fa', '#a9cde3', '#1d3b54'],
+    robot: ['plate', '#eadff0', '#c3a9cf', '#3d2348'],
+    ironman: ['plate', '#f7d885', '#d59b36', '#5a1410'],
+    pikachu: ['bolt', '#fff0a3', '#f2c230', '#3b2a10'],
+    thor: ['bolt', '#e3eaf1', '#a9b8c8', '#20303f'],
+    goku: ['burst', '#fff1dc', '#f5a04a', '#4a1f08'],
+    kaiju: ['burst', '#e6f0d8', '#9dbb78', '#22351b'],
+    dragon: ['scroll', '#f6e6bd', '#d6b674', '#43290f'],
+    naruto: ['scroll', '#fbead0', '#eba45c', '#47220c'],
+    mario: ['pixel', '#fdfaf2', '#e2b9a4', '#5c1712'],
+    ronaldo: ['ticket', '#f3f7ee', '#a8c79a', '#173821'],
+    spiderman: ['comic', '#fdf6f0', '#e2574c', '#26183a'],
+  };
+  let balloonKey = '';
+
+  // A closed outline round a w by h box, clockwise, with the tail at tx on the bottom edge.
+  function balloonPath(shape, w, h, tx) {
+    const f = (n) => n.toFixed(1);
+    const tail = `L${f(tx + 8)} ${h}Q${f(tx + 5)} ${h + 6} ${f(tx - 3)} ${h + 9}Q${f(tx - 2)} ${h + 4} ${f(tx - 7)} ${h}`;
+    if (shape === 'plate') return `M8 0H${w - 8}L${w} 8V${h - 8}L${w - 8} ${h}${`L${f(tx + 8)} ${h}L${f(tx)} ${h + 9}L${f(tx - 8)} ${h}`}H8L0 ${h - 8}V8Z`;
+    if (shape === 'pixel') return `M8 0H${w - 8}V4H${w - 4}V8H${w}V${h - 8}H${w - 4}V${h - 4}H${w - 8}V${h}H${f(tx + 8)}V${h + 4}H${f(tx + 4)}V${h + 9}H${f(tx - 4)}V${h + 4}H${f(tx - 8)}V${h}H8V${h - 4}H4V${h - 8}H0V8H4V4H8Z`;
+    if (shape === 'ticket') return `M9 0H${w - 9}A9 9 0 0 0 ${w} 9V${h - 9}A9 9 0 0 0 ${w - 9} ${h}${tail}H9A9 9 0 0 0 0 ${h - 9}V9A9 9 0 0 0 9 0Z`;
+    if (shape === 'scroll') return `M6 3H${w - 6}V${h - 3}L${f(tx + 8)} ${h - 3}Q${f(tx + 5)} ${h + 4} ${f(tx - 3)} ${h + 9}Q${f(tx - 2)} ${h + 2} ${f(tx - 7)} ${h - 3}H6Z`;
+    if (shape === 'comic') return `M3 4L${w - 5} 0L${w} ${h - 5}L${f(tx + 9)} ${h - 1}L${f(tx - 4)} ${h + 9}L${f(tx - 5)} ${h - 1}L0 ${h}Z`;
+    if (shape === 'bolt') {
+      const m = h / 2;
+      return `M6 0H${w - 2}L${w - 6} ${f(m - 3)}H${w + 4}L${w - 5} ${h}L${f(tx + 8)} ${h}L${f(tx + 2)} ${h + 4}H${f(tx + 6)}L${f(tx - 5)} ${h + 10}L${f(tx - 2)} ${h + 5}H${f(tx - 7)}L${f(tx - 4)} ${h}H2L6 ${f(m + 3)}H-4Z`;
+    }
+    if (shape === 'burst') {
+      // Spikes of uneven length, the same ones every time so a line does not flicker as it moves.
+      const reach = [4, 1.5, 5, 2.5, 3.5, 1, 4.5, 2];
+      const pts = [];
+      let k = 0;
+      const edge = (x0, y0, x1, y1, nx, ny) => {
+        const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 15));
+        for (let i = 0; i < n; i++) {
+          const a = i / n, b = (i + 0.5) / n, out = reach[k++ % reach.length];
+          pts.push([lerp(x0, x1, a), lerp(y0, y1, a)], [lerp(x0, x1, b) + nx * out, lerp(y0, y1, b) + ny * out]);
+        }
+      };
+      edge(4, 3, w - 4, 3, 0, -1); edge(w - 4, 3, w - 4, h - 2, 1, 0);
+      edge(w - 4, h - 2, tx + 9, h - 2, 0, 1); pts.push([tx + 9, h - 2], [tx - 3, h + 10], [tx - 6, h - 2]);
+      edge(tx - 6, h - 2, 4, h - 2, 0, 1); edge(4, h - 2, 4, 3, -1, 0);
+      return `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`;
+    }
+    // ice: a chipped block, no two corners alike
+    return `M7 1L${w - 11} 0L${w - 2} 5L${w} ${h - 9}L${w - 6} ${h - 1}${tail}L10 ${h}L1 ${h - 6}L0 8Z`;
+  }
+
+  // What sits on top of the outline and makes the shape read as a thing.
+  function balloonTrim(shape, w, h, tx, shade, ink) {
+    const f = (n) => n.toFixed(1);
+    if (shape === 'plate') {
+      return [[7, 7], [w - 7, 7], [7, h - 8], [w - 7, h - 8]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.7" fill="${ink}"/>`).join('');
+    }
+    if (shape === 'scroll') {
+      return [0, w - 9].map((x) => `<rect x="${x}" y="-2" width="9" height="${h + 3}" rx="4" fill="${shade}" stroke="${ink}" stroke-width="1.5"/>`
+        + `<path d="M${x + 3} 2V${h - 3}" stroke="${ink}" stroke-width="1" opacity=".45"/>`).join('');
+    }
+    if (shape === 'comic') {
+      let dots = '';
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 3 - row; i++) dots += `<circle cx="${w - 7 - i * 5 - (row % 2) * 2.5}" cy="${h - 7 - row * 4.5}" r="${f(1.7 - i * 0.25 - row * 0.2)}" fill="${shade}"/>`;
+      return dots;
+    }
+    if (shape !== 'ice') return '';
+    // Icicles, kept clear of the tail, then the snow that has settled along the top.
+    let out = '';
+    for (const [at, len] of [[0.12, 7], [0.2, 4], [0.8, 5], [0.88, 8]]) {
+      const x = at * w;
+      if (Math.abs(x - tx) > 17) out += `<path d="M${f(x - 3)} ${h - 1.5}L${f(x)} ${h + len}L${f(x + 3)} ${h - 1.5}Z" fill="#f4fbff" stroke="${ink}" stroke-width="1.3" stroke-linejoin="round"/>`;
+    }
+    const depth = [6, 3.5, 7.5, 4, 5.5, 3], n = Math.max(3, Math.round(w / 26)), step = (w + 4) / n;
+    let snow = `M-3 5Q-4 -3 5 -3.5`;
+    for (let i = 1; i <= n; i++) snow += `Q${f(-2 + (i - 0.5) * step)} ${i % 2 ? -7 : -5} ${f(Math.min(w - 4, -2 + i * step))} -3.5`;
+    snow += `Q${w + 4} -3 ${w + 2} 5`;
+    for (let i = n; i >= 1; i--) snow += `Q${f(-2 + (i - 0.5) * step)} ${f(4 + depth[i % depth.length])} ${f(i === 1 ? -3 : -2 + (i - 1) * step)} ${i === 1 ? 5 : 3}`;
+    return `${out}<path d="${snow}Z" fill="#fff" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round"/>`;
+  }
+
+  function drawBalloon(w, h, tx) {
+    const key = `${state.species}|${w}|${h}|${tx}`;
+    if (key === balloonKey && bubble.lastElementChild) return;
+    balloonKey = key;
+    const [shape, paper, shade, ink] = BALLOONS[state.species] || ['ticket', '#fcfcfa', '#c9d3d2', '#1d2a2e'];
+    const d = balloonPath(shape, w, h, tx);
+    bubble.lastElementChild?.remove();
+    bubble.style.color = ink;
+    bubble.insertAdjacentHTML('beforeend', `<svg aria-hidden="true" width="${w}" height="${h}"><clipPath id="balloonClip"><path d="${d}"/></clipPath>`
+      + `<path d="${d}" fill="${shade}"/><g clip-path="url(#balloonClip)"><path d="${d}" fill="${paper}" transform="translate(0 -4)"/></g>`
+      + `<path d="${d}" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round"/>${balloonTrim(shape, w, h, tx, shade, ink)}</svg>`);
+  }
+
   function say(text, dur = 2600) {
     bubble.textContent = text;
     bubble.hidden = false;
@@ -6970,8 +7078,8 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   // computer (the host says when), shows on the pet instead of in a bubble that is easy to
   // wave away, and clears with a tap on the pet or the host's "I drank water" item.
   const WATER_SHOW = 0.5;      // below this the pet looks normal
-  const WATER_DRINK_S = 1.7;   // length of the drinking animation
-  const water = { on: false, active: false, minutes: 90, drinkT: 0, pop: 0 };
+  const WATER_DRINK_S = 2.4;   // length of the drinking animation
+  const water = { on: false, active: false, minutes: 90, drinkT: 0, pop: 0, from: 0, side: 1 };
   const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
   // 0 until the pet is visibly thirsty, then eases to 1 as thirst peaks.
   const waterNeed = () => (water.on && state.hatched ? smooth01((state.thirst - WATER_SHOW) / (1 - WATER_SHOW)) : 0);
@@ -6993,6 +7101,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     if (before < WATER_SHOW && state.thirst >= WATER_SHOW) water.pop = 1;
   }
   function drink() {
+    water.from = waterNeed();
     state.thirst = 0;
     if (!state.hatched || state.asleep) { saveState(); return; }
     water.drinkT = WATER_DRINK_S;
@@ -7002,83 +7111,377 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     pet.chew = 1;
     const r = petR();
     spawn('spark', pet.x, pet.y - r * 1.2, 8, { spread: r * 0.7, vx: 70, vy: -70, size: 9, hue: 200, dur: 1.1 });
-    say(pick(['ahh, thank you', 'that hit the spot', 'hydrated!', 'good call']), 1800);
+    if (state.species === 'olaf') spawnOlafSprinkle(pet.x, pet.y - r * 1.3, 20, { spread: r * 0.9, vy: -60, force: true });
+    say(pick(WATER_SCENES[state.species]?.line || ['ahh, thank you', 'that hit the spot', 'hydrated!', 'good call']), 2200);
     saveState();
   }
-  // A tumbler, drawn upright, with `fill` (0 to 1) of water in it. Both the waiting glass and the
-  // drinking one use it, so the water level is the only thing that changes between them.
-  function drawGlass(x, y, s, fill, tilt) {
+  // How thirsty the pet looks: its need, or, just after a drink, that same need easing away.
+  function waterLook() {
+    if (state.asleep) return 0;
+    if (water.drinkT > 0) return water.from * (1 - smooth01((1 - water.drinkT / WATER_DRINK_S) / 0.45));
+    return waterNeed();
+  }
+  // Width and height of a thirsty body, scaled from the feet. The bubble hangs from the same height.
+  function waterSquash() {
+    const n = waterLook();
+    if (state.species === 'dragon') return [1, 1]; // drawn along a spine, so it keeps its shape
+    if (state.species === 'olaf') {
+      const p = water.drinkT > 0 ? 1 - water.drinkT / WATER_DRINK_S : 0;
+      const spring = reduceMotion ? 0 : 0.08 * Math.sin(clamp((p - 0.35) / 0.3, 0, 1) * Math.PI);
+      return [1 + 0.28 * n - spring, 1 - 0.28 * n + spring];
+    }
+    if (state.species === 'mario') return [1 - 0.16 * n, 1 - 0.18 * n];
+    return [1 + 0.03 * n, 1 - 0.09 * n];
+  }
+
+  // Each pet asks for water its own way. Everything below is drawn in radii from the pet's feet,
+  // x to the right and y down, with positions measured off the art.
+  const WATER_INK = '#1d3b54', WATER_BLUE = '#6fcaf2';
+  function waterInk(d, fill, stroke = WATER_INK, width = 0.05) {
+    const p = new Path2D(d);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(p); }
+    if (stroke) { ctx.lineWidth = width; ctx.lineJoin = ctx.lineCap = 'round'; ctx.strokeStyle = stroke; ctx.stroke(p); }
+  }
+  function waterAt(x, y, s, angle, fn) {
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(tilt);
-    const top = s * 0.62, bottom = s * 0.44, h = s * 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-top, -h / 2); ctx.lineTo(top, -h / 2); ctx.lineTo(bottom, h / 2); ctx.lineTo(-bottom, h / 2);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    const level = h / 2 - h * clamp(fill, 0, 1);
-    ctx.fillStyle = '#6fcaf2';
-    ctx.fillRect(-top, level, top * 2, h);
-    ctx.restore();
-    ctx.lineWidth = Math.max(1.5, s * 0.1);
-    ctx.strokeStyle = 'rgba(255,255,255,0.88)';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-top, -h / 2); ctx.lineTo(-bottom, h / 2); ctx.lineTo(bottom, h / 2); ctx.lineTo(top, -h / 2);
-    ctx.stroke();
+    ctx.rotate(angle);
+    ctx.scale(s, s);
+    fn();
     ctx.restore();
   }
-  function drawWater() {
-    if (!water.on || !state.hatched || state.asleep) return;
+  function waterFade(alpha, fn) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, alpha);
+    fn();
+    ctx.restore();
+  }
+  // Canvas text needs a real pixel size, so step out of the radius scale to set it.
+  function waterText(text, x, y, size, color) {
+    const r = petR();
+    waterAt(x, y, 1 / r, 0, () => {
+      ctx.font = `700 ${size * r}px 'Atkinson Hyperlegible',system-ui,sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = color;
+      ctx.fillText(text, 0, 0);
+    });
+  }
+  function waterDrop(x, y, s) {
+    waterAt(x, y, s, 0, () => {
+      waterInk('M0-.62C.1-.35 .4-.05 .4 .2A.4 .4 0 0 1-.4 .2C-.4-.05-.1-.35 0-.62Z', WATER_BLUE, WATER_INK, 0.11);
+      waterInk('M-.2 .2Q-.18 .36-.04 .4', null, '#f4fbff', 0.1);
+    });
+  }
+  function waterCloud(x, y, s, fill, stroke = WATER_INK) {
+    waterAt(x, y, s, 0, () => waterInk('M-.62 .24A.24 .24 0 0 1-.56-.2A.34 .34 0 0 1 .04-.36A.3 .3 0 0 1 .52-.12A.19 .19 0 0 1 .6 .24Z', fill, stroke, 0.07));
+  }
+  function waterBottle(x, y, s, level, angle, liquid = WATER_BLUE, cap = '#f4fbff') {
+    waterAt(x, y, s, angle, () => {
+      const body = 'M-.11-.46H.11V-.32Q.25-.24 .25-.06V.44Q.25 .5 .19 .5H-.19Q-.25 .5-.25 .44V-.06Q-.25-.24-.11-.32Z';
+      waterInk(body, '#e4f2fa', null);
+      ctx.save();
+      ctx.clip(new Path2D(body));
+      ctx.fillStyle = liquid;
+      ctx.fillRect(-0.3, 0.5 - 0.86 * level, 0.6, 1);
+      ctx.restore();
+      waterInk(body, null, WATER_INK, 0.06);
+      waterInk('M-.13-.6H.13V-.46H-.13Z', cap, WATER_INK, 0.06);
+    });
+  }
+  // The tankard: `fill` is how much is in it, so an empty one shows its bottom.
+  function waterMug(x, y, s, fill, angle) {
+    waterAt(x, y, s, angle, () => {
+      waterInk('M.3-.2Q.62-.2 .6 .04Q.58 .26 .3 .24', null, WATER_INK, 0.17);
+      waterInk('M.3-.2Q.62-.2 .6 .04Q.58 .26 .3 .24', null, '#a9b8c8', 0.08);
+      waterInk('M-.32-.4H.32L.36 .42H-.36Z', '#b98350', WATER_INK, 0.06);
+      waterInk('M-.33-.2H.33M-.35 .24H.35', null, '#e3eaf1', 0.09);
+      waterInk('M-.32-.4A.32 .1 0 0 1 .32-.4A.32 .1 0 0 1-.32-.4Z', fill > 0 ? WATER_BLUE : '#4a2f1b', WATER_INK, 0.06);
+    });
+  }
+  const WATER_BOLT = 'M0-.05L.36-.17L.31-.02L.8-.08L.27 .2L.33 .05L0 .07Z';
+  // Repeating 0 to 1, or parked at `still` when the person asked for less motion.
+  const waterLoop = (seconds, offset, still = 0.5) => (reduceMotion ? still : (pet.t / seconds + offset) % 1);
+
+  // `n` is thirst (0 to 1), `p` is progress through a drink (-1 when not drinking), `d` is the
+  // side with room, `out(x)` keeps a prop on that side on screen, and `f` is the way the pet faces.
+  const WATER_SCENES = {
+    olaf: {
+      line: ['Ahh! I can feel my feet again!', 'Water! I am basically made of it!', 'Much better. Less puddle, more me.'],
+      back({ n, p }) {
+        const w = 0.5 + 0.85 * n, y = 0.03;
+        waterFade(p < 0 ? 1 : n * 2, () => {
+          waterInk(`M${-w} ${y}Q${-w * 1.05} ${y - 0.17} ${-w * 0.45} ${y - 0.13}Q0 ${y - 0.22} ${w * 0.5} ${y - 0.14}Q${w * 1.1} ${y - 0.12} ${w} ${y + 0.04}Q${w * 0.8} ${y + 0.2} ${w * 0.2} ${y + 0.14}Q${-w * 0.35} ${y + 0.25} ${-w * 0.7} ${y + 0.13}Q${-w * 1.05} ${y + 0.12} ${-w} ${y}Z`, WATER_BLUE);
+          waterInk(`M${-w * 0.7} ${y - 0.02}Q${-w * 0.5} ${y - 0.09} ${-w * 0.3} ${y - 0.06}M${w * 0.55} ${y + 0.04}H${w * 0.75}`, null, '#f4fbff');
+        });
+      },
+      front({ n, p }) {
+        const [sx, sy] = waterSquash();
+        // Beads swell on the snow, let go, and land in the puddle.
+        const beads = [[-0.27, 1.3], [0.36, 0.52], [0.24, 1.36], [-0.42, 0.45], [0.05, 0.12]];
+        beads.forEach(([x, up], i) => {
+          if (p >= 0 || n < i * 0.17) return;
+          const k = waterLoop(2.6, i * 0.37, 0.4), fall = clamp((k - 0.55) / 0.3, 0, 1);
+          waterFade(k > 0.85 ? 0 : 1, () => waterDrop(x * sx, -up * sy * (1 - fall * fall), 0.12 + 0.16 * Math.min(1, k / 0.5)));
+        });
+        if (p > 0.3) {
+          // He freezes over from the ground up: ice shards snap out where the puddle was.
+          const k = smooth01((p - 0.3) / 0.25);
+          waterFade((1 - p) * 3, () => {
+            for (const [x, h] of [[-0.95, 0.4], [-0.68, 0.7], [0.66, 0.62], [0.92, 0.36]]) waterInk(`M${x - 0.13} .1L${x + x * 0.12} ${-h * k}L${x + 0.13} .1Z`, '#e4f2fa');
+          });
+        }
+      },
+    },
+    robot: {
+      line: ['coolant refilled', 'temperature nominal', 'pressure restored'],
+      front({ n, p, d, out }) {
+        const x = out(1.95), level = p < 0 ? 1 - 0.9 * n : lerp(1 - 0.9 * n, 1, smooth01(p / 0.6));
+        const tube = `M${x - 0.24} -2.85A.24 .24 0 0 1 ${x + 0.24} -2.85V-1.7A.24 .24 0 0 1 ${x - 0.24} -1.7Z`;
+        waterInk(`M${x - d * 0.2} -1.75Q${d * 1.5} -1.5 ${d * 0.8} -1.35`, null, '#3d2348', 0.13);
+        waterInk(`M${x - d * 0.2} -1.75Q${d * 1.5} -1.5 ${d * 0.8} -1.35`, null, '#c3a9cf');
+        waterInk(tube, '#eadff0', null);
+        ctx.save();
+        ctx.clip(new Path2D(tube));
+        ctx.fillStyle = WATER_BLUE;
+        ctx.fillRect(x - 0.3, -1.46 - 1.63 * level, 0.6, 2);
+        ctx.restore();
+        waterInk(tube, null, '#3d2348', 0.07);
+        waterInk(`M${x - 0.24} -2.7h.13M${x - 0.24} -2.3h.18M${x - 0.24} -1.9h.13`, null, '#3d2348');
+        for (const side of [-1, 1]) {
+          const k = waterLoop(1.9, side * 0.25);
+          if (p < 0) waterFade(n * 1.6 * Math.sin(k * Math.PI), () => waterCloud(side * (0.5 + k * 0.35), -3.5 - k * 0.55, 0.22 + k * 0.3, '#f1eef4', '#3d2348'));
+        }
+      },
+    },
+    ironman: {
+      line: ['Hydration at one hundred percent.', 'Better. Even the suit was judging me.', 'All systems topped up.'],
+      front({ n, p, out }) {
+        const x = out(1.8), fine = p > 0.5, pct = Math.round(p < 0 ? 100 - 88 * n : lerp(100 - 88 * water.from, 100, smooth01(p / 0.6)));
+        const tone = fine ? WATER_BLUE : '#f5a04a';
+        if (p < 0 && n > 0.3) waterFade(0.25 + 0.35 * n * (reduceMotion ? 1 : Math.abs(Math.sin(pet.t * 5) * Math.sin(pet.t * 1.7))), () => waterInk('M.12-2.28A.12 .12 0 0 1-.12-2.28A.12 .12 0 0 1 .12-2.28Z', '#2a1512', null));
+        if (p >= 0) waterFade(1 - p, () => { const k = 0.15 + p * 1.5; waterInk(`M${k}-2.28A${k} ${k} 0 0 1${-k}-2.28A${k} ${k} 0 0 1 ${k}-2.28Z`, null, WATER_BLUE, 0.12 * (1 - p) + 0.02); });
+        waterInk(`M${x - 0.78} -2.75H${x + 0.62}L${x + 0.8} -2.57V-1.7H${x - 0.62}L${x - 0.78} -1.86Z`, '#2a1512', tone);
+        waterText('HYDRATION', x, -2.54, 0.2, '#fdf6f0');
+        waterText(`${pct}%`, x, -2.23, 0.38, tone);
+        for (let i = 0; i < 6; i++) waterInk(`M${x - 0.55 + i * 0.22} -1.9h.12`, null, i < Math.max(1, Math.round(pct / 100 * 6)) ? tone : '#6b4038', 0.12);
+      },
+    },
+    pikachu: {
+      line: ['Pika pika!', 'Pikaaa!', 'Pika... CHU!'],
+      front({ n, p, d, f, out }) {
+        for (const [cx, dir] of [[0.17, -1], [0.82, 1]]) {
+          const x = cx * f, way = dir * f;
+          if (p < 0) {
+            // A spark that never quite catches, then a curl of smoke.
+            const k = waterLoop(1.7, dir * 0.2, 0.15);
+            waterFade(k < 0.25 && n > 0.1 ? 1 : 0, () => waterAt(x + way * 0.12, -1.15, 0.5, way > 0 ? 0.5 : Math.PI - 0.5, () => waterInk(WATER_BOLT, '#cfc08a', '#3b2a10', 0.08)));
+            waterFade(k > 0.25 ? n * Math.sin((k - 0.25) / 0.75 * Math.PI) : 0, () => waterCloud(x + way * (0.18 + k * 0.3), -1.15 - k * 0.75, 0.2 + k * 0.28, '#d9d6cc', '#3b2a10'));
+          } else {
+            waterFade((1 - p) * 2, () => {
+              for (const a of [-0.55, 0.45]) waterAt(x + way * 0.2, -1.15, 0.5 + 0.8 * smooth01(p / 0.25), (way > 0 ? 0 : Math.PI) + a + (reduceMotion ? 0 : 0.12 * Math.sin(pet.t * 31 + a * 9)), () => waterInk(WATER_BOLT, '#ffd93b', '#3b2a10', 0.045));
+            });
+          }
+        }
+        if (p < 0) waterDrop(out(1.45), -1.75, 0.55);
+        else waterFade(1 - p * 2, () => waterDrop(lerp(out(1.45), 0.5 * f, smooth01(p * 2)), -1.75 + 0.7 * p, 0.55));
+      },
+    },
+    kaiju: {
+      line: ['RAAAAWR!', 'THROAT: WET. CITY: DOOMED.', 'GRRRAAAH!'],
+      front({ n, p, f, d, out }) {
+        if (p < 0) {
+          // Smoke where the fire should be.
+          for (let i = 0; i < 3; i++) {
+            const k = waterLoop(2.4, i / 3, 0.2 + i * 0.25);
+            waterFade((0.35 + n) * Math.sin(k * Math.PI), () => waterCloud(f * (1.6 + k * 0.85), -3.5 - k * 0.45, 0.25 + k * 0.55, '#8d9196', '#22351b'));
+          }
+          waterDrop(f > 0 ? Math.min(2.2, (W - pet.x) / petR() - 0.35) : -Math.min(2.2, pet.x / petR() - 0.35), -2.7, 0.6);
+          return;
+        }
+        waterFade((1 - p) * 2.5, () => {
+          for (let i = 0; i < 9; i++) {
+            const a = (i / 8 - 0.5) * 2, x = a * (1.3 + Math.min(1, p * 1.6));
+            waterDrop(x, -Math.max(0, Math.sin(Math.min(1, p * 1.2) * Math.PI) * (2.4 - Math.abs(a) * 1.3)), 0.32 + 0.14 * (i % 3));
+          }
+          for (let i = 0; i < 3; i++) {
+            const q = 0.25 + i * 0.22 + 0.12 * p;
+            waterInk(`M${f * (1.5 + q * 0.75)} ${-3.5 - q * 0.8}Q${f * (1.5 + q * 1.5)} -3.5 ${f * (1.5 + q * 0.75)} ${-3.5 + q * 0.8}`, null, '#e6f0d8', 0.09);
+          }
+        });
+      },
+    },
+    dragon: {
+      line: ['The rains return.', 'Your wish for water is granted.', 'The sky drinks with you.'],
+      back({ n, p, f }) {
+        const wet = p < 0 ? 0 : smooth01(p / 0.3);
+        const dry = Math.max(0, n - wet);
+        for (const [x, y, s, i] of [[1.7, -0.45, 1.05, 0], [-1.75, -0.85, 0.85, 1]]) {
+          const size = s * (1 - 0.35 * dry + 0.2 * wet), cx = f * x;
+          if (wet > 0) {
+            for (let k = 0; k < 5; k++) {
+              const q = waterLoop(0.55, k * 0.23 + i * 0.4, 0.2 + k * 0.15), rx = cx + (k - 2) * 0.24 * size;
+              waterFade(wet * (1 - q), () => waterInk(`M${rx} ${y + 0.3 + q * 1.5}v.24`, null, WATER_BLUE, 0.075));
+            }
+          }
+          waterCloud(cx, y, size * 1.25, dry > 0.25 ? (dry > 0.65 ? '#cbb68c' : '#d8d2bd') : '#dcebf4', dry > 0.25 ? '#43290f' : WATER_INK);
+          if (dry > 0.4) waterAt(cx, y, size, 0, () => waterInk('M-.3-.2L-.16-.02L-.28 .12M.2-.3L.14-.08L.32 .04L.24 .2', null, '#43290f', 0.05));
+        }
+      },
+      front({ p, f }) { if (p < 0) waterDrop(f * 1.7, 0.3, 0.42); },
+    },
+    goku: {
+      line: ['I feel my power coming back!', 'That hit the spot! Now, food?', 'Fully charged!'],
+      back({ n, p }) {
+        const full = p < 0 ? 0 : smooth01(p / 0.25);
+        const catchy = reduceMotion ? 1 : clamp(0.55 + Math.sin(pet.t * 9) * Math.sin(pet.t * 2.3), 0, 1);
+        const size = p < 0 ? 1 - 0.3 * n : 0.9 + 0.35 * full;
+        const flame = (scale) => {
+          let path = '';
+          for (let i = 0; i < 26; i++) {
+            const a = (i / 26) * Math.PI * 2, spike = i % 2 ? 1.18 + 0.14 * Math.sin((reduceMotion ? 0 : pet.t * 13) + i * 2.1) : 0.94;
+            const lift = 1 + 0.35 * Math.max(0, -Math.sin(a));
+            path += `${i ? 'L' : 'M'}${(Math.cos(a) * 1.45 * spike * scale).toFixed(3)} ${(-1.2 + Math.sin(a) * 1.5 * spike * lift * scale).toFixed(3)}`;
+          }
+          return `${path}Z`;
+        };
+        waterFade(p < 0 ? catchy * (0.75 - 0.3 * n) : 0.9 * Math.min(1, (1 - p) * 3), () => {
+          waterInk(flame(size), p < 0 ? '#e9cf86' : '#ffc93c', p < 0 ? null : '#4a1f08');
+          waterInk(flame(size * 0.86), p < 0 ? '#f6ecd0' : '#fff1b8', null);
+        });
+      },
+      front({ p, out }) { if (p < 0) waterDrop(out(1.65), -2.1, 0.6); },
+    },
+    naruto: {
+      line: ['Water style! Believe it!', 'Now THAT is a jutsu!', 'Way better than ramen broth. Almost.'],
+      back(s) { WATER_SCENES.naruto.swirl(s, true); },
+      swirl({ p }, behind) {
+        if (p < 0) return;
+        waterFade((1 - p) * 3, () => {
+          for (let i = 0; i < 3; i++) {
+            const k = smooth01((p - i * 0.1) / 0.35), y = -0.35 - i * 0.7, rx = (1.25 - i * 0.18) * k;
+            if (k <= 0) continue;
+            const ry = 0.28 * k;
+            const ring = `M${-rx} ${y}A${rx} ${ry} -8 0 ${behind ? 1 : 0} ${rx} ${y - 0.18}`;
+            waterInk(ring, null, WATER_INK, 0.26);
+            waterInk(ring, null, behind ? '#4fa9d6' : WATER_BLUE, 0.18);
+            if (!behind) waterInk(`M${-rx * 0.6} ${y + ry * 0.72}Q${-rx * 0.2} ${y + ry * 0.9} ${rx * 0.15} ${y + ry * 0.75}`, null, '#f4fbff', 0.05);
+          }
+        });
+      },
+      front(s) {
+        const { n, p, out } = s;
+        if (p >= 0) { WATER_SCENES.naruto.swirl(s, false); return; }
+        // Hand signs, a big puff of smoke, and one sorry drop to show for it.
+        const x = out(1.4), k = waterLoop(3.2, 0, 0.55), puff = Math.sin(clamp(k / 0.45, 0, 1) * Math.PI);
+        waterDrop(x, -0.95, 0.34 + 0.2 * n);
+        waterFade(puff * 1.6, () => {
+          waterCloud(x - 0.22, -0.72, 0.5 + 0.4 * puff, '#e7e3da', '#47220c');
+          waterCloud(x + 0.16, -1.1, 0.55 + 0.45 * puff, '#fbf8f0', '#47220c');
+        });
+      },
+    },
+    mario: {
+      line: ['Wahoo! Water power!', 'Mamma mia, that is good!', "Okie dokie! Let's-a go!"],
+      front({ n, p, out }) {
+        const x = out(1.6), bump = p < 0 ? 0 : 0.25 * Math.sin(clamp(p / 0.2, 0, 1) * Math.PI);
+        const y = -1.65 - bump - (reduceMotion || p >= 0 ? 0 : 0.05 * Math.sin(pet.t * 2.2));
+        if (p > 0.08) {
+          const k = smooth01((p - 0.08) / 0.25), sip = smooth01((p - 0.4) / 0.3);
+          waterFade((1 - p) * 4, () => waterBottle(lerp(x, 0.35 * Math.sign(x), sip), y - 0.85 * k + sip * 0.75, 0.75, 1 - sip * 0.8, -sip * 1.1 * Math.sign(x)));
+        }
+        const used = p > 0.1;
+        waterInk(`M${x - 0.4} ${y - 0.4}h.8v.8h-.8Z`, used ? '#a8693b' : '#f7b52c', '#5c1712', 0.065);
+        waterInk(`M${x - 0.34} ${y + 0.33}h.67v-.66`, null, used ? '#7d4a28' : '#d5821c', 0.07);
+        for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) waterInk(`M${x + a * 0.28} ${y + b * 0.28}h.001`, null, '#5c1712', 0.08);
+        if (!used) waterDrop(x, y, 0.42 + 0.08 * n);
+      },
+    },
+    thor: {
+      line: ['ANOTHER!', 'This water, I like it. ANOTHER!', 'A drink worthy of Asgard!'],
+      front({ n, p, d, out }) {
+        const x = out(1.45);
+        if (p < 0) {
+          // Held upside down, shaken, for one last drop.
+          const shake = reduceMotion ? 0 : 0.12 * Math.sin(pet.t * 14) * Math.max(0, Math.sin(pet.t * 1.3)), k = waterLoop(2.6, 0, 0.35);
+          waterMug(x, -1.75, 0.95, 0, d * (0.6 + 1.9 * n) + shake);
+          waterFade(1 - Math.max(0, k - 0.75) * 4, () => waterDrop(x + d * 0.12, -1.15 + Math.max(0, k - 0.3) * 1.3, 0.2 + 0.2 * Math.min(1, k * 3)));
+          return;
+        }
+        const slam = smooth01((p - 0.42) / 0.12), up = smooth01(p / 0.18);
+        waterFade((1 - p) * 4, () => {
+          if (slam > 0) {
+            const q = clamp((p - 0.5) / 0.4, 0, 1);
+            waterInk(`M${x - 0.55 - q * 0.3} -.02h-.28M${x + 0.55 + q * 0.3} -.02h.28M${x - 0.45 - q * 0.2} -.3l-.2-.16M${x + 0.6 + q * 0.2} -.3l.2-.16`, null, '#e3eaf1', 0.08);
+            for (let i = 0; i < 5; i++) waterDrop(x + (i - 2) * (0.15 + q * 0.28), -0.8 - Math.sin(q * Math.PI) * (0.9 - Math.abs(i - 2) * 0.18), 0.22);
+          }
+          waterMug(x, lerp(-1.5 - 0.35 * up, -0.44, slam), 0.95, slam < 1 ? 1 : 0, d * -0.9 * Math.sin(clamp((p - 0.15) / 0.3, 0, 1) * Math.PI));
+        });
+      },
+    },
+    ronaldo: {
+      line: ['Água!', 'Drink water. Then score.', 'Hydrated. SIUUU!'],
+      front({ n, p, d, out }) {
+        const far = out(1.95), near = far - d * 0.62;
+        if (p < 0) {
+          for (let i = 0; i < 4; i++) {
+            const side = i % 2 ? 1 : -1, k = waterLoop(1.5, i * 0.27, 0.3);
+            waterFade(n >= i * 0.2 ? Math.sin(k * Math.PI) * 1.5 : 0, () => waterDrop(side * (0.28 + k * 0.45), -2.55 - 0.25 * Math.sin(k * Math.PI) + k * 0.6, 0.24));
+          }
+          const hop = reduceMotion ? 0 : Math.max(0, Math.sin(pet.t * 3.4)) * 0.12 * n;
+          waterBottle(near, -0.47 - hop, 0.88, 0.9, 0);
+          waterBottle(far, -0.47, 0.88, 0.9, 0, '#3a1c12', '#b3261e');
+          return;
+        }
+        // The other bottle goes first.
+        const push = smooth01(p / 0.25), lift = smooth01((p - 0.22) / 0.2), sip = smooth01((p - 0.42) / 0.35);
+        waterFade((1 - push) * 2, () => waterBottle(far + d * push * 0.8, -0.47, 0.88, 0.9, d * push * 1.2, '#3a1c12', '#b3261e'));
+        waterFade((1 - p) * 5, () => waterBottle(lerp(near, d * 0.5, lift), lerp(-0.47, -2.35, lift), 0.8, 0.9 - 0.7 * sip, -d * 1.7 * lift));
+      },
+    },
+    spiderman: {
+      line: ['Thwip! Refreshing!', 'With great thirst comes great water.', 'Web fluid AND water: topped up.'],
+      front({ n, p, d, out }) {
+        const hx = d * 1.0, hy = -1.25, bx = out(2.7), by = -1.55;
+        if (p < 0) {
+          // Two strands of web that give up halfway.
+          const k = waterLoop(2.2, 0, 0.4), reach = Math.min(1, k * 3) * lerp(1.1, 0.45, n), droop = Math.max(0, k - 0.3) * 1.2;
+          waterFade(1 - Math.max(0, k - 0.7) * 3.4, () => {
+            for (const [color, width] of [['#26183a', 0.13], ['#f7fafc', 0.07]]) {
+              waterInk(`M${hx} ${hy}Q${hx + d * reach * 0.6} ${hy - 0.25 + droop * 0.4} ${hx + d * reach} ${hy + droop}m${d * 0.1} ${0.1 + droop * 0.2}q${d * 0.1} .08 ${d * 0.02} .18`, null, color, width);
+            }
+          });
+          waterBottle(bx, by + (reduceMotion ? 0 : 0.06 * Math.sin(pet.t * 2)), 0.95, 0.9, d * 0.12);
+          return;
+        }
+        const shot = smooth01(p / 0.15), pull = smooth01((p - 0.2) / 0.2), sip = smooth01((p - 0.45) / 0.35);
+        const x = lerp(bx, d * 0.75, pull), y = lerp(by, -1.9, pull);
+        if (pull < 1) {
+          const line = `M${hx} ${hy}L${lerp(hx, x, shot)} ${lerp(hy, y, shot)}`;
+          waterInk(line, null, '#26183a', 0.12);
+          waterInk(line, null, '#f7fafc', 0.06);
+        }
+        waterFade((1 - p) * 5, () => waterBottle(x, y, 0.95, 0.9 - 0.7 * sip, d * (0.12 - 1.9 * smooth01((p - 0.35) / 0.15))));
+      },
+    },
+  };
+
+  function drawWater(layer) {
+    const scene = WATER_SCENES[state.species];
+    if (!scene || !scene[layer] || !water.on || !state.hatched || state.asleep) return;
     const drinking = water.drinkT > 0;
     if (state.thirst < WATER_SHOW && !drinking) return;
     const r = petR();
-    const reach = species().reach(stageOf(state));
-    // Off the pet's shoulder, not over its head: the speech bubble hangs from the head.
-    const size = Math.max(15, 16 * scale);
-    let x = clamp(pet.x + r * 0.95, size * 2.2, W - size * 2.2);
-    const y = Math.max(size * 2.4, pet.y - r * reach - 6 - (pet.mode === 'fly' ? 8 : 0));
-    const need = waterNeed();
-    const appear = drinking ? Math.min(1, water.drinkT / 0.4) : Math.min(1, (state.thirst - WATER_SHOW) / 0.04);
-    const pulse = !reduceMotion && !drinking && state.thirst >= 0.85 ? 1 + 0.06 * Math.sin(pet.t * 2.4) : 1;
-    const pop = 1 + 0.3 * Math.sin(Math.min(1, water.pop) * Math.PI);
-    const s = size * (0.6 + 0.4 * appear) * pulse * pop;
-    const R = s * 1.7;
-    // Step clear of a line the pet is saying, since the bubble is drawn over the canvas.
-    if (!bubble.hidden) {
-      const bubbleRight = (parseFloat(bubble.style.left) || pet.x) + bubble.offsetWidth / 2;
-      x = clamp(Math.max(x, bubbleRight + R + 6), R + 4, W - R - 4);
-    }
+    // Props stay on one side until it runs out of room, so they do not jump as the pet wanders.
+    if ((water.side > 0 ? W - pet.x : pet.x) < r * 2.2) water.side = pet.x > W / 2 ? -1 : 1;
+    const d = water.side, room = (d > 0 ? W - pet.x : pet.x) / r;
     ctx.save();
-    ctx.globalAlpha = appear;
-    // A dark disc keeps the badge readable over any wallpaper; the ring is the thirst gauge.
-    ctx.fillStyle = 'rgba(16,40,56,0.74)';
-    ctx.beginPath(); ctx.arc(x, y, R + 2, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = Math.max(3, s * 0.2);
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(255,255,255,0.26)';
-    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#6fcaf2';
-    ctx.beginPath(); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (drinking ? 1 : Math.max(0.04, need))); ctx.stroke();
-    if (drinking) {
-      const p = 1 - water.drinkT / WATER_DRINK_S;
-      drawGlass(x, y, s * 1.05, 1 - smooth01(p), -0.9 * Math.sin(Math.min(1, p * 1.4) * Math.PI / 2));
-    } else if (state.thirst >= 0.98) {
-      drawGlass(x, y, s * 1.05, 0.62 + (reduceMotion ? 0 : 0.04 * Math.sin(pet.t * 2)), 0);
-    } else {
-      ctx.fillStyle = '#8fdcff';
-      ctx.beginPath();
-      ctx.moveTo(x, y - s * 0.95);
-      ctx.bezierCurveTo(x + s * 0.15, y - s * 0.55, x + s * 0.62, y - s * 0.1, x + s * 0.62, y + s * 0.28);
-      ctx.arc(x, y + s * 0.28, s * 0.62, 0, Math.PI, false);
-      ctx.bezierCurveTo(x - s * 0.62, y - s * 0.1, x - s * 0.15, y - s * 0.55, x, y - s * 0.95);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.beginPath(); ctx.ellipse(x - s * 0.22, y + s * 0.18, s * 0.1, s * 0.2, 0.3, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.globalAlpha = drinking ? Math.min(1, water.drinkT / 0.3) : Math.min(1, (state.thirst - WATER_SHOW) / 0.02);
+    ctx.translate(pet.x, pet.y);
+    // One small hop as it first appears; after that it only asks by being there.
+    ctx.scale(r, r * (1 + (reduceMotion ? 0 : 0.08 * Math.sin(water.pop * Math.PI))));
+    scene[layer]({ n: waterLook(), p: drinking ? 1 - water.drinkT / WATER_DRINK_S : -1, d, f: pet.facing || 1, out: (x) => d * Math.min(x, room - 0.85) });
     ctx.restore();
   }
 
@@ -8586,7 +8989,6 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     }
 
     if (bubbleUntil && performance.now() > bubbleUntil) { bubble.hidden = true; bubbleUntil = 0; }
-    bubble.classList.toggle('olaf-theme', state.species === 'olaf');
     let bubbleTopEdge = null;
     if (!bubble.hidden) {
       const r = state.hatched ? petR() : eggR();
@@ -8595,7 +8997,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       // grown stage's halo to 3.86r. The old 3.15 was tuned for a creature with no antenna,
       // so the bubble's tail hung inside the pet's head.
       const reach = state.hatched ? species().reach(stageOf(state)) : 1.95;
-      const lift = r * (reach + (pet.chute > 0.05 ? 1.7 : 0)) + (pet.mode === 'fly' ? 8 : 0) + 14;
+      const lift = r * (reach * waterSquash()[1] + (pet.chute > 0.05 ? 1.7 : 0)) + (pet.mode === 'fly' ? 8 : 0) + 14;
       const top = (state.hatched ? pet.y : groundY) - lift;
       // Clamp by the bubble's own measured box so long or wrapped lines cannot run off
       // any edge, then slide the tail along it so it still points at the pet.
@@ -8606,7 +9008,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       bubble.style.left = `${Math.round(cx)}px`;
       bubble.style.top = `${Math.round(cy)}px`;
       bubbleTopEdge = cy - bh;
-      bubble.style.setProperty('--tail', `${Math.round(clamp(pet.x - (cx - half), 14, Math.max(14, bw - 14)))}px`);
+      drawBalloon(bw, bh, Math.round(clamp(pet.x - (cx - half), 22, Math.max(22, bw - 22))));
     }
 
     const qHud = $('#quotaHud');
@@ -14846,21 +15248,21 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     else {
       drawSnack(); drawDrop(); drawBugs();
       const shot = species().attack;
-      // A thirsty pet sags a little, from the feet up. Shenron is drawn along a spine, so it keeps its shape.
-      const sag = (state.species === 'dragon' || state.species === 'olaf') ? 0 : waterNeed();
+      const [thirstX, thirstY] = waterSquash();
       const drawBody = () => {
-        if (sag <= 0) { drawPet(); return; }
+        if (thirstX === 1 && thirstY === 1) { drawPet(); return; }
         ctx.save();
         ctx.translate(pet.x, pet.y);
-        ctx.scale(1 + 0.03 * sag, 1 - 0.09 * sag);
+        ctx.scale(thirstX, thirstY);
         ctx.translate(-pet.x, -pet.y);
         drawPet();
         ctx.restore();
       };
       // A wide beam goes behind the body, or it paints over the thing firing it.
+      drawWater('back');
       if (shot && shot.behind) { drawLaser(); drawBody(); } else { drawBody(); drawLaser(); }
       drawRocket();
-      drawWater();
+      drawWater('front');
     }
     drawParticles();
     if (state.species === 'olaf' || state.christmasMode || olafState.snowflakes.length || olafState.sprinkles.length || olafState.snowballs.length || olafState.splats.length) drawOlafSnowOverlay();

@@ -659,3 +659,23 @@ test('commits and food reach every pet that lives in the air, wherever it is on 
     }
   });
 });
+
+test('Olaf watches the bug he is throwing at, not the cursor on his other side', async () => {
+  await withOlafPage(async (page) => {
+    const look = await page.evaluate(() => {
+      const { pet, olafState, bugs, releaseBugs, updateOlaf, bubble } = window.__olafTest;
+      bubble.hidden = true;
+      const aim = (at) => { for (let i = 0; i < 40; i++) { window.petNative.cursor(at, pet.y - 60); updateOlaf(1 / 30); } return { x: olafState.lookX, facing: pet.facing }; };
+      pet.x = 640; pet.y = 500;
+      const idle = aim(pet.x + 400);
+      releaseBugs(1);
+      Object.assign(bugs[0], { x: 200, vx: 0, alive: true });
+      const hunting = aim(pet.x + 400);
+      bugs.length = 0; olafState.snowballs.length = 0;
+      const after = aim(pet.x + 400);
+      return { idle, hunting, after };
+    });
+    assert.ok(look.idle.x > 0.5 && look.after.x > 0.5, `ignored the cursor at rest: ${JSON.stringify(look)}`);
+    assert.ok(look.hunting.x < -0.5 && look.hunting.facing === -1, `looked away from the bug: ${JSON.stringify(look)}`);
+  });
+});

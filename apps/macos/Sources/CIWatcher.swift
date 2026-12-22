@@ -26,6 +26,7 @@ final class CIWatcher {
     private var runState: [String: String] = [:]
     private var deployState: [String: String] = [:]
     private var primedSlugs: Set<String> = []
+    private var githubRound = 0
     private var pytestSeen: [String: Date] = [:]
     private var pytestTargets: [URL] = []
 
@@ -42,7 +43,7 @@ final class CIWatcher {
             self.rescanPytest()
         }
         pytestTimer = Timer(timeInterval: 3.0, repeats: true) { [weak self] _ in self?.queue.async { self?.pollPytest() } }
-        rescanTimer = Timer(timeInterval: 60.0, repeats: true) { [weak self] _ in self?.queue.async { self?.rescanPytest() } }
+        rescanTimer = Timer(timeInterval: 300.0, repeats: true) { [weak self] _ in self?.queue.async { self?.rescanPytest() } }
         ghTimer = Timer(timeInterval: 60.0, repeats: true) { [weak self] _ in self?.queue.async { self?.pollGitHub() } }
         for timer in [pytestTimer!, rescanTimer!, ghTimer!] { RunLoop.main.add(timer, forMode: .common) }
         queue.asyncAfter(deadline: .now() + 8) { self.pollGitHub() }
@@ -55,6 +56,7 @@ final class CIWatcher {
     func refreshGitHubConnection() {
         queue.async {
             self.detectGh()
+            self.githubRound = 0
             self.pollGitHub()
         }
     }
@@ -74,11 +76,11 @@ final class CIWatcher {
                 ghStatus = "GitHub Actions and deployments via \(login)'s GitHub account"
             } else {
                 GitHubAuth.signOut()
-                ghStatus = "GitHub sign-in expired, reconnect in Setup"
+                ghStatus = "GitHub sign-in expired, reconnect in Connections"
             }
             return
         }
-        ghStatus = "not connected, connect GitHub in Setup"
+        ghStatus = "not connected, connect GitHub in Connections"
     }
 
     private func runGh(_ arguments: [String]) -> Data? {
@@ -133,9 +135,17 @@ final class CIWatcher {
 
     private func pollGitHub() {
         guard ghPath != nil || GitHubAuth.storedToken() != nil else { return }
-        let repos = repositories().filter { $0.slug != nil }
-        for repo in repos {
-            guard let slug = repo.slug else { continue }
+        // Every request starts a `gh` process, and a developer's disk is full of old clones: asking
+        // about all of them took longer than the minute between rounds, so it never stopped. Only
+        // repositories touched in the last two weeks are asked, those idle for half an hour just
+        // once in ten rounds, and worktrees of one project once between them.
+        let everything = githubRound % 10 == 0
+        githubRound += 1
+        var asked: Set<String> = []
+        for repo in repositories().sorted(by: { $0.lastActivity > $1.lastActivity }) {
+            guard let slug = repo.slug, asked.insert(slug).inserted else { continue }
+            let idle = Date().timeIntervalSince(repo.lastActivity)
+            guard idle < (everything ? 14 * 24 * 3600 : 30 * 60) else { continue }
             pollRuns(slug: slug, repoName: repo.workTree.lastPathComponent)
             pollDeployments(slug: slug, repoName: repo.workTree.lastPathComponent)
             primedSlugs.insert(slug)

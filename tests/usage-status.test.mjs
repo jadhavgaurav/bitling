@@ -42,6 +42,33 @@ for percent in [-5.0, 0, 12, 60, 72, 85, 100, 140] {
   }
 });
 
+test('menu bar stats default to the everyday ones, remember a switch, and keep rates short', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'bitling-stats-'));
+  try {
+    const probe = join(directory, 'main.swift');
+    await writeFile(probe, `
+import Foundation
+let suite = "bitling-test-\\(UUID().uuidString)"
+let defaults = UserDefaults(suiteName: suite)!
+func list() -> String { StatusBarStat.saved(in: defaults).map(\\.rawValue).sorted().joined(separator: ",") }
+print(list())
+StatusBarStat.cpu.save(false, in: defaults)
+StatusBarStat.net.save(true, in: defaults)
+print(list())
+print([0.0, 340_400, 999_600, 2_500_000].map(NetworkRate.text).joined(separator: ","))
+print([20.0, 55, 120].map { Int(UsageColor.load(forCelsius: $0).rounded()) })
+defaults.removePersistentDomain(forName: suite)
+`);
+    const binary = join(directory, 'probe');
+    await run('swiftc', ['-O', '-swift-version', '5', 'apps/macos/Sources/SystemMonitor.swift', probe, '-o', binary]);
+    assert.deepEqual((await run(binary)).stdout.trim().split('\n'), [
+      'claude,cpu,disk,ram,temp', 'claude,disk,net,ram,temp', '0K,340K,1.0M,2.5M', '[0, 28, 100]',
+    ]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test('a Claude reading older than 15 minutes counts as stale, so the menu bar cannot show it as live', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'bitling-stale-'));
   try {

@@ -79,10 +79,10 @@ public sealed class CIWatcher
             var login = GitHubAuth.FetchLogin(token);
             if (login != null) { GhStatus = $"GitHub Actions and deployments via {login}'s GitHub account"; return; }
             GitHubAuth.SignOut();
-            GhStatus = "GitHub sign-in expired, reconnect in Setup";
+            GhStatus = "GitHub sign-in expired, reconnect in Connections";
             return;
         }
-        GhStatus = "not connected, connect GitHub in Setup";
+        GhStatus = "not connected, connect GitHub in Connections";
     }
 
     private byte[]? RunGh(string[] arguments)

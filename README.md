@@ -46,7 +46,7 @@ would rather see what it does.)
 
 Bitling puts an icon in the Dock: click it to open the control room. There is also a
 smiling face in the menu bar. If you would rather it stayed out of the way, turn off
-**Show in the Dock** in the control room's Setup tab and use the menu bar instead.
+**Show in the Dock** in the control room's Settings tab and use the menu bar instead.
 
 <details>
 <summary><b>Prefer to download the .dmg by hand?</b></summary>
@@ -227,7 +227,7 @@ Three sources feed this, all optional:
 
 1. **GitHub Actions and GitHub Deployments**, for any watched repo whose origin is on
    github.com. Uses the `gh` CLI's login when `gh` is installed, or **Connect GitHub** in the
-   control room's Setup tab otherwise, a one-time device-flow sign-in with no `gh` CLI and no
+   control room's Connections tab otherwise, a one-time device-flow sign-in with no `gh` CLI and no
    pasted token. Workflows named deploy, release, publish, cd or rollout count as deploys; the
    rest count as tests. Vercel and similar services record GitHub Deployments, so those
    appear too.
@@ -310,17 +310,21 @@ Click Bitling's Dock icon, or right click the pet, or use the menu bar, and pick
 room**. `bitling panel` opens it from a shell. It answers "what has this thing actually seen
 today?".
 
-**Activity** holds a live portrait of your pet, blinking, dozing or thinking in orange while
-Claude works, with its name, stage, age and three gauges. Under it: today's commits, pushes,
-prompts and tool calls, a twelve-hour timeline where every event is a tick coloured by what
-it was, and the stream itself, every commit subject, push, merge, failing suite, deploy and
-Claude turn in the order they happened. The stream survives a restart, and "Start over" wipes
-it along with the pet. Pat, Feed, Debug and Sleep sit along the bottom.
+It opens with a sidebar, which becomes a tab bar along the top when the window is narrow.
 
-**Setup** is everything the menu used to bury: how many repositories are being watched and a
-rescan, extra folders outside home, whether GitHub Actions is reachable, how many Claude Code
-sessions are open, switches for the global git hooks, the Claude Code hooks and the
-screen-wide bug swarm, and the pet's own name, sound, open at login, hide and start over.
+- **Overview**: your pet with its name, stage, age and three gauges, and Pat, Feed, Debug and
+  Sleep. Under it, today's commits, pushes, prompts and tool calls, a timeline with a row each
+  for git, tests and deploys, and Claude, and which repositories the day went to.
+- **Activity**: every commit subject, push, merge, failing suite, deploy and Claude turn in
+  order, with a filter for each kind. It survives a restart; "Start over" wipes it along with
+  the pet.
+- **Pets**: the roster, with the current pet's own settings beside it. Test tools, such as
+  spawning an enemy, are folded away under that.
+- **Alarms**: your alarms, and a form to add or edit one.
+- **Connections**: repositories and extra folders, GitHub, Claude Code sessions, the git and
+  Claude Code hooks, and the AI usage limits.
+- **Settings**: the pet's name, size and sound, the screen-wide bug swarm, open at login, the
+  Dock icon, hide, quit and start over.
 
 Nothing in it phones home. Every number comes from the same watchers the pet reacts to, and
 the window loads no fonts, scripts or images from the network.
@@ -335,7 +339,7 @@ about:
   anywhere. This is the whole git feature.
 - **GitHub Actions and Deployments** are the one part that talks to GitHub. They borrow the
   `gh` CLI's existing login when `gh` is installed and logged in; otherwise **Connect GitHub**
-  in the control room's Setup tab starts a device-flow sign-in (the same kind CLI tools use:
+  in the control room's Connections tab starts a device-flow sign-in (the same kind CLI tools use:
   a one-time code approved at github.com, no password or token ever typed into Bitling). The
   token is stored in the macOS Keychain, nowhere else. Skip both and that one feature stays
   off, with the control room saying so; everything else keeps working.

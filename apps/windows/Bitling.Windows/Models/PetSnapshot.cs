@@ -28,6 +28,7 @@ public sealed class PetSnapshot
     public JsonObject Goku { get; set; } = new();
     public JsonObject Thor { get; set; } = new();
     public JsonObject Mario { get; set; } = new();
+    public JsonObject Olaf { get; set; } = new();
 
     public static PetSnapshot? FromMessage(JsonObject message)
     {
@@ -58,6 +59,7 @@ public sealed class PetSnapshot
             Goku = message["goku"] as JsonObject ?? new JsonObject(),
             Thor = message["thor"] as JsonObject ?? new JsonObject(),
             Mario = message["mario"] as JsonObject ?? new JsonObject(),
+            Olaf = message["olaf"] as JsonObject ?? new JsonObject(),
         };
     }
 }

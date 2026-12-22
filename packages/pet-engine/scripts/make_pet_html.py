@@ -52,7 +52,7 @@ def build(source: Path, target: Path) -> None:
         "    if (DESKTOP) {\n"
         "      // The creature is sized by its window, so the size setting only has to\n"
         "      // resize the window and everything here follows.\n"
-        "      const grow = state.species === 'dragon' ? shenron.size : (state.species === 'spiderman' ? 1.0 : W / 300);\n"
+        "      const grow = state.species === 'dragon' ? shenron.size : (state.species === 'spiderman' ? 1.0 : (state.species === 'olaf' ? (typeof getOlafScale === 'function' ? getOlafScale() : 1.0) : W / 300));\n"
         "      // Floaters hang lower than the middle so a speech bubble still has headroom\n"
         "      // above them. At 0.54 the bubble hit the top of the window and was clamped\n"
         "      // back down onto the creature's head.\n"
@@ -93,8 +93,8 @@ def build(source: Path, target: Path) -> None:
     # --- transparent stage, no sleep dimming over the desktop
     s = patch(
         s,
-        "  function draw() {\n    drawBackground();\n",
-        "  function draw() {\n    if (DESKTOP) ctx.clearRect(0, 0, W, H); else drawBackground();\n",
+        "  function draw() {\n    syncStageView();\n    drawBackground();\n",
+        "  function draw() {\n    syncStageView();\n    if (DESKTOP) ctx.clearRect(0, 0, W, H); else drawBackground();\n",
     )
     s = patch(
         s,
@@ -110,9 +110,9 @@ def build(source: Path, target: Path) -> None:
     )
     s = patch(
         s,
-        "    if (performance.now() - lastPointerDown < 400) return;\n    audio.ensure();\n    tapAt(e.offsetX, e.offsetY);",
+        "    if (performance.now() - lastPointerDown < 400) return;\n    audio.ensure();\n    tapAt(e.offsetX + stageView.x, e.offsetY + stageView.y);",
         "    if (performance.now() - lastPointerDown < 400 || performance.now() < suppressClickUntil) return;\n"
-        "    audio.ensure();\n    tapAt(e.offsetX, e.offsetY);",
+        "    audio.ensure();\n    tapAt(e.offsetX + stageView.x, e.offsetY + stageView.y);",
     )
     s = patch(
         s,
@@ -180,13 +180,18 @@ def build(source: Path, target: Path) -> None:
         "    if (++hoverTick % 2) return;                       // thirty probes a second\n"
         "    let on = pet.held || pet.pressing;                 // never let go of a fast drag\n"
         "    if (!on) {\n"
-        "      const pad = Math.max(1, Math.round(4 * hitDpr)); // a few forgiving pixels around the point\n"
-        "      const x = Math.round(pointer.x * hitDpr), y = Math.round(pointer.y * hitDpr);\n"
-        "      const x0 = Math.max(0, x - pad), y0 = Math.max(0, y - pad);\n"
-        "      const x1 = Math.min(canvas.width, x + pad + 1), y1 = Math.min(canvas.height, y + pad + 1);\n"
-        "      if (x1 > x0 && y1 > y0) {\n"
-        "        const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;\n"
-        "        for (let i = 3; i < d.length; i += 4) { if (d[i] > 8) { on = true; break; } }\n"
+        "      if (state.hatched && state.species === 'olaf' && typeof olafHit === 'function') {\n"
+        "        // Falling snowflakes must never swallow clicks meant for apps underneath.\n"
+        "        on = olafHit(pointer.x, pointer.y);\n"
+        "      } else {\n"
+        "        const pad = Math.max(1, Math.round(4 * hitDpr)); // a few forgiving pixels around the point\n"
+        "        const x = Math.round((pointer.x - stageView.x) * hitDpr), y = Math.round((pointer.y - stageView.y) * hitDpr);\n"
+        "        const x0 = Math.max(0, x - pad), y0 = Math.max(0, y - pad);\n"
+        "        const x1 = Math.min(canvas.width, x + pad + 1), y1 = Math.min(canvas.height, y + pad + 1);\n"
+        "        if (x1 > x0 && y1 > y0) {\n"
+        "          const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;\n"
+        "          for (let i = 3; i < d.length; i += 4) { if (d[i] > 8) { on = true; break; } }\n"
+        "        }\n"
         "      }\n"
         "    }\n"
         "    // Report changes at once, and repeat regardless twice a second: the host treats\n"
@@ -200,8 +205,8 @@ def build(source: Path, target: Path) -> None:
     )
     s = patch(
         s,
-        "    update(dt);\n    draw();\n    requestAnimationFrame(frame);",
-        "    update(dt);\n    draw();\n    if (DESKTOP) reportHover();\n    requestAnimationFrame(frame);",
+        "    draw();\n    lastDrawn = t;\n",
+        "    draw();\n    lastDrawn = t;\n    if (DESKTOP) reportHover();\n",
     )
 
     # --- state snapshots for the menu bar
@@ -224,6 +229,7 @@ def build(source: Path, target: Path) -> None:
         "      goku: getGokuSnapshot(),\n"
         "      thor: getThorSnapshot(),\n"
         "      mario: getMarioSnapshot(),\n"
+        "      olaf: getOlafSnapshot(),\n"
         "      attack: (species().attack && species().attack.style) || 'beam',\n"
         "    };\n"
         "    const key = JSON.stringify(snap);\n"
@@ -244,19 +250,40 @@ def build(source: Path, target: Path) -> None:
         "  // ---------------------------------------------------------------- boot\n",
         "  // ---------------------------------------------------------------- host bridge\n"
         "  window.petNative = {\n"
+        "    // Water reminder: the host sends its settings and whether the person is at the computer.\n"
+        "    water(cfg) {\n      configureWater(cfg);\n    },\n"
+        "    drank() {\n      drink();\n    },\n"
         "    setWindowRooftops(list) {\n      setSpideyRooftops(list);\n    },\n    setUserActive(active) {\n      setSpideyUserActive(active);\n    },\n    floorInset(value) {\n      const inset = Number(value);\n      if (!Number.isFinite(inset)) return;\n      floorInset = Math.max(0, inset);\n      resize();\n    },\n    speak(text) {\n      say(String(text).slice(0, 80), 8000);\n    },\n    stageSize(value) {\n"
         "      const size = Number(value);\n"
         "      if (!Number.isFinite(size)) return;\n"
+        "      const keepY = pet.y;\n"
         "      shenron.size = clamp(size, 0.45, 2);\n"
+        "      olafHostScale = clamp(size, 0.55, 2);\n"
         "      resize();\n"
         "      if (state.species === 'dragon') { clampShenron(); shenron.nextTurn = 0; }\n"
+        "      if (state.species === 'olaf' && olafState.init && DESKTOP && W >= 600) {\n"
+        "        const minY = Math.min(H - 36, Math.max(0, petR() * 3.4 + 28));\n"
+        "        pet.y = clamp(keepY, minY, Math.max(minY, H - 36));\n"
+        "        olafState.ty = pet.y;\n"
+        "      }\n"
         "    },\n"
         "    stageDrag(dx, dy) {\n"
-        "      if (state.species !== 'dragon' && state.species !== 'spiderman') return;\n"
+        "      if (state.species !== 'dragon' && state.species !== 'spiderman' && state.species !== 'olaf') return;\n"
         "      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;\n"
         "      if (state.species === 'dragon') {\n"
         "        pet.x += dx; pet.y += dy; clampShenron();\n"
         "        shenron.targetX = pet.x; shenron.targetY = pet.y; restAmbient();\n"
+        "      } else if (state.species === 'olaf') {\n"
+        "        const marginX = Math.min(W * 0.5, Math.max(60, petHalfWidth()));\n"
+        "        const minY = Math.min(H - 36, Math.max(0, petR() * 3.4 + 28));\n"
+        "        const maxY = Math.max(minY, H - 36);\n"
+        "        pet.x = clamp(pet.x + dx, marginX, Math.max(marginX, W - marginX));\n"
+        "        pet.y = clamp(pet.y + dy, minY, maxY);\n"
+        "        olafState.vx = dx * 24; olafState.vy = dy * 24;\n"
+        "        olafState.tx = pet.x; olafState.ty = pet.y;\n"
+        "        pet.ax = pet.x; pet.fx = pet.x; pet.fy = pet.y;\n"
+        "        if (Math.abs(dx) > 1.5) pet.facing = dx >= 0 ? 1 : -1;\n"
+        "        spawnOlafSprinkle(pet.x, pet.y - petR() * 1.4, 2, { spread: petR() * 0.6, vy: 20 });\n"
         "      } else if (state.species === 'spiderman') {\n"
         "        pet.x += dx; pet.y += dy;\n"
         "        if (state.asleep && typeof spidermanState !== 'undefined') {\n"
@@ -376,6 +403,21 @@ def build(source: Path, target: Path) -> None:
         "      marioState.transformT = 0.8;\n"
         "      pushState(true);\n"
         "    },\n"
+        "    olafSetting(key, value) {\n"
+        "      setOlafSetting(key, value);\n"
+        "      pushState(true);\n"
+        "    },\n"
+        "    olafAction(name) {\n"
+        "      if (state.species !== 'olaf') return;\n"
+        "      triggerOlafAction(name);\n"
+        "      pushState(true);\n"
+        "    },\n"
+        "    olafSnowball(tx, ty, opts) {\n"
+        "      if (state.species !== 'olaf') return;\n"
+        "      const nx = Number(tx), ny = Number(ty);\n"
+        "      throwOlafSnowball(Number.isFinite(nx) ? nx : pet.x + 180, Number.isFinite(ny) ? ny : pet.y, opts);\n"
+        "      pushState(true);\n"
+        "    },\n"
         "    action(name) {\n"
         "      audio.ensure();\n"
         "      switch (name) {\n"
@@ -448,6 +490,8 @@ def build(source: Path, target: Path) -> None:
         "      pet.grounded = !floats(); pet.mode = floats() ? 'fly' : 'ground';\n"
         "      pet.thrown = false; pet.chuteOpen = false; pet.chute = 0; pet.landing = false;\n"
         "      shenron.nextTurn = 0;\n"
+        "      pet.zap = 0; pet.zapCharge = 0; pet.zapAim = null; pet.zapLocal = false; pet.zapStyle = '';\n"
+        "      if (previous.id === 'olaf' || id === 'olaf') resetOlafState(false);\n"
 
         "      saveState();\n"
         "      resize();               // a walker stands on the floor, a floater hangs mid window\n"

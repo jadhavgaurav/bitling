@@ -138,6 +138,9 @@ final class ControlPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     /// Asked for a fresh payload whenever the page is ready or the window comes back.
     var stateProvider: (() -> [String: Any])?
 
+    /// The title bar, matching --side in panel.html.
+    private static let chrome = NSColor(srgbRed: 0x17 / 255, green: 0x18 / 255, blue: 0x1a / 255, alpha: 1)
+
     private var window: NSWindow?
     private var webView: WKWebView?
     private var ready = false
@@ -172,11 +175,11 @@ final class ControlPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         controller.add(self, name: "panel")
         config.userContentController = controller
 
-        let frame = NSRect(x: 0, y: 0, width: 420, height: 690)
+        let frame = NSRect(x: 0, y: 0, width: 920, height: 640)
         let view = WKWebView(frame: frame, configuration: config)
         view.navigationDelegate = self
         view.setValue(false, forKey: "drawsBackground")
-        if #available(macOS 12.0, *) { view.underPageBackgroundColor = NSColor(red: 0.078, green: 0.086, blue: 0.165, alpha: 1) }
+        if #available(macOS 12.0, *) { view.underPageBackgroundColor = Self.chrome }
         view.autoresizingMask = [.width, .height]
         webView = view
 
@@ -188,11 +191,11 @@ final class ControlPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         win.title = "Bitling"
         win.titlebarAppearsTransparent = true
         win.appearance = NSAppearance(named: .darkAqua)
-        win.backgroundColor = NSColor(red: 0.078, green: 0.086, blue: 0.165, alpha: 1)
+        win.backgroundColor = Self.chrome
         win.minSize = NSSize(width: 384, height: 520)
         win.contentView = view
         win.isReleasedWhenClosed = false
-        win.setFrameAutosaveName("BitlingControlRoom")
+        win.setFrameAutosaveName("BitlingControlPanel")  // a new name, so the old narrow frame is not restored
         if win.frame.origin == .zero { win.center() }
         window = win
 

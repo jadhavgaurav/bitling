@@ -154,7 +154,7 @@ more risk than an original drawing in a similar style.
 ## GitHub without the `gh` CLI
 
 `CIWatcher` prefers the `gh` CLI when it's installed and logged in, and falls back to a
-GitHubAuth device-flow token otherwise (Setup tab, "Connect GitHub"). Most developers do not
+GitHubAuth device-flow token otherwise (Connections tab, "Connect GitHub"). Most developers do not
 have `gh` installed, so the fallback is the common path for anyone outside this machine, not
 an edge case.
 

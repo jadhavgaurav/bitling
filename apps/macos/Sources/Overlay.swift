@@ -54,7 +54,38 @@ private struct OverlayRocket {
     var label: String
 }
 
+/// Lays each label out once and keeps the result. Laying text out again for every beetle on every
+/// frame was slow, and now and then CoreText threw from inside it, which took the whole app down.
+private final class LabelCache {
+    struct Line {
+        let line: CTLine
+        let size: CGSize
+        let descent: CGFloat
+
+        func draw(at origin: CGPoint, in ctx: CGContext) {
+            ctx.textMatrix = .identity
+            ctx.textPosition = CGPoint(x: origin.x, y: origin.y + descent)
+            CTLineDraw(line, ctx)
+        }
+    }
+    private var lines: [String: Line] = [:]
+
+    func line(_ text: String, font: @autoclosure () -> NSFont, alpha: CGFloat, key: String) -> Line {
+        if let known = lines[key] { return known }
+        if lines.count > 200 { lines.removeAll() }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+            .font: font(), .foregroundColor: NSColor(calibratedWhite: 1, alpha: alpha),
+        ]))
+        var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
+        let width = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+        let made = Line(line: line, size: CGSize(width: ceil(width), height: ceil(ascent + descent)), descent: descent)
+        lines[key] = made
+        return made
+    }
+}
+
 final class OverlayView: NSView {
+    private let labels = LabelCache()
     var beetles: [Beetle] = []
     fileprivate var beams: [Beam] = []
     fileprivate var scorches: [Scorch] = []
@@ -121,6 +152,8 @@ final class OverlayView: NSView {
         if b.style == "siuuu" { drawSiuuu(ctx, b); return }
         if b.style == "fireball" { drawMarioFireball(ctx, b); return }
         if b.style == "stomp" { drawMarioStomp(ctx, b); return }
+        if b.style == "snowball" { drawOlafSnowball(ctx, b, barrage: false); return }
+        if b.style == "blizzard" { drawOlafSnowball(ctx, b, barrage: true); return }
         let k = max(0, min(1, b.life / 0.2))
         ctx.saveGState()
         ctx.setBlendMode(.plusLighter)
@@ -566,6 +599,62 @@ final class OverlayView: NSView {
         ctx.setFillColor(NSColor(calibratedRed: 1.0, green: 1.0, blue: 1.0, alpha: 0.98 * k).cgColor)
         ctx.fillEllipse(in: CGRect(x: -whiteCore, y: -whiteCore, width: whiteCore * 2, height: whiteCore * 2))
 
+        ctx.restoreGState()
+    }
+
+    /// Olaf's Snowball & Blizzard volley: arcing snowballs with powdery frost trails and snow-puff impacts (never a laser!).
+    private func drawOlafSnowball(_ ctx: CGContext, _ b: Beam, barrage: Bool) {
+        let total: CGFloat = barrage ? 0.42 : 0.35
+        let k = max(0, min(1, b.life / total))
+        let count = barrage ? 3 : 1
+        let dist = hypot(b.to.x - b.from.x, b.to.y - b.from.y)
+        let baseArch = min(64, max(22, dist * 0.18))
+
+        ctx.saveGState()
+        for i in 0..<count {
+            let delay = CGFloat(i) * 0.16
+            let prog = max(0, min(1, (1.0 - k - delay) / (1.0 - delay)))
+            if prog <= 0 { continue }
+            let arch = baseArch + CGFloat(i) * 14
+            let cx = b.from.x + (b.to.x - b.from.x) * prog
+            let cy = b.from.y + (b.to.y - b.from.y) * prog + sin(prog * .pi) * arch
+
+            // Soft powdery frost trail
+            for s in 1...5 {
+                let u = CGFloat(s) / 5.0
+                let tp = max(0, prog - u * 0.14)
+                let tx = b.from.x + (b.to.x - b.from.x) * tp
+                let ty = b.from.y + (b.to.y - b.from.y) * tp + sin(tp * .pi) * arch
+                let tr: CGFloat = (barrage ? 7.5 : 6.5) * (1.0 - u * 0.65)
+                ctx.setFillColor(NSColor(calibratedRed: 0.88, green: 0.96, blue: 1.0, alpha: 0.48 * k * (1.0 - u)).cgColor)
+                ctx.fillEllipse(in: CGRect(x: tx - tr, y: ty - tr, width: tr * 2, height: tr * 2))
+            }
+
+            // Crisp shaded snowball sphere
+            let ballR: CGFloat = barrage ? 11.5 - CGFloat(i) * 1.2 : 10.5
+            ctx.setFillColor(NSColor(calibratedRed: 0.72, green: 0.88, blue: 0.98, alpha: 0.96).cgColor)
+            ctx.fillEllipse(in: CGRect(x: cx - ballR, y: cy - ballR, width: ballR * 2, height: ballR * 2))
+            ctx.setFillColor(NSColor(calibratedRed: 0.97, green: 0.99, blue: 1.0, alpha: 0.98).cgColor)
+            ctx.fillEllipse(in: CGRect(x: cx - ballR * 0.82, y: cy - ballR * 0.66, width: ballR * 1.56, height: ballR * 1.56))
+            ctx.setStrokeColor(NSColor(calibratedRed: 0.46, green: 0.70, blue: 0.88, alpha: 0.62).cgColor)
+            ctx.setLineWidth(1.2)
+            ctx.strokeEllipse(in: CGRect(x: cx - ballR, y: cy - ballR, width: ballR * 2, height: ballR * 2))
+        }
+
+        // Fluffy snow-puff burst on impact
+        if k < 0.42 {
+            let burst = 1.0 - (k / 0.42)
+            let puffs = barrage ? 8 : 5
+            for i in 0..<puffs {
+                let ang = (CGFloat(i) / CGFloat(puffs)) * .pi * 2
+                let d = (barrage ? 34 : 20) * burst
+                let pr = (barrage ? 10 : 7) * (1.0 - burst * 0.6)
+                let px = b.to.x + cos(ang) * d
+                let py = b.to.y + sin(ang) * d
+                ctx.setFillColor(NSColor(calibratedRed: 0.95, green: 0.99, blue: 1.0, alpha: (1.0 - burst) * 0.9).cgColor)
+                ctx.fillEllipse(in: CGRect(x: px - pr, y: py - pr, width: pr * 2, height: pr * 2))
+            }
+        }
         ctx.restoreGState()
     }
 
@@ -1059,12 +1148,9 @@ final class OverlayView: NSView {
 
         // Test label badge (drawn upright below the beetle)
         if !b.label.isEmpty {
-            let text = b.label as NSString
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedSystemFont(ofSize: b.boss ? 13 : 11, weight: .medium),
-                .foregroundColor: NSColor(calibratedWhite: 1, alpha: 0.95),
-            ]
-            let size = text.size(withAttributes: attrs)
+            let text = labels.line(b.label, font: .monospacedSystemFont(ofSize: b.boss ? 13 : 11, weight: .medium),
+                                   alpha: 0.95, key: "\(b.boss ? "boss" : "bug") \(b.label)")
+            let size = text.size
             let pad: CGFloat = 5
             let labelY = b.y - size.height - u * 1.8
             let box = CGRect(x: b.x - size.width / 2 - pad, y: labelY - 2,
@@ -1072,7 +1158,7 @@ final class OverlayView: NSView {
             let path = CGPath(roundedRect: box, cornerWidth: 5, cornerHeight: 5, transform: nil)
             ctx.setFillColor(NSColor(calibratedRed: 0.09, green: 0.07, blue: 0.11, alpha: 0.85).cgColor)
             ctx.addPath(path); ctx.fillPath()
-            text.draw(at: CGPoint(x: b.x - size.width / 2, y: labelY), withAttributes: attrs)
+            text.draw(at: CGPoint(x: b.x - size.width / 2, y: labelY), in: ctx)
         }
     }
 
@@ -1114,13 +1200,8 @@ final class OverlayView: NSView {
         ctx.restoreGState()
 
         if !r.label.isEmpty {
-            let text = r.label as NSString
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-                .foregroundColor: NSColor(calibratedWhite: 1, alpha: 0.9),
-            ]
-            let size = text.size(withAttributes: attrs)
-            text.draw(at: CGPoint(x: r.x - size.width / 2, y: r.y - u * 4.6), withAttributes: attrs)
+            let text = labels.line(r.label, font: .systemFont(ofSize: 12, weight: .semibold), alpha: 0.9, key: "rocket \(r.label)")
+            text.draw(at: CGPoint(x: r.x - text.size.width / 2, y: r.y - u * 4.6), in: ctx)
         }
     }
 }
@@ -1177,9 +1258,12 @@ final class Overlay {
         timer = nil
     }
 
+    /// Every tick repaints a window the size of the display, so 30 a second rather than 60.
+    private static let step: TimeInterval = 1.0 / 30.0
+
     private func startTicking() {
         guard timer == nil else { return }
-        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: Self.step, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -1309,7 +1393,7 @@ final class Overlay {
     func fire(at id: Int, fromEyes eyes: [CGPoint], style: String = "beam") -> Bool {
         guard let index = view.beetles.firstIndex(where: { $0.id == id && $0.alive }) else { return false }
         let target = CGPoint(x: view.beetles[index].x, y: view.beetles[index].y)
-        let beamLife: CGFloat = (style == "kamehameha" || style == "unibeam" || style == "rasenshuriken" || style == "siuuu" || style == "fireball") ? 0.35 : 0.2
+        let beamLife: CGFloat = (style == "kamehameha" || style == "unibeam" || style == "rasenshuriken" || style == "siuuu" || style == "fireball" || style == "snowball") ? 0.35 : (style == "blizzard" ? 0.42 : 0.2)
         for eye in eyes {
             view.beams.append(Beam(from: screenPoint(eye), to: target, life: beamLife, style: style))
         }
@@ -1318,7 +1402,9 @@ final class Overlay {
         if view.beetles[index].hp <= 0 {
             view.beetles[index].dead = true
             view.beetles[index].dying = 0.5
-            view.scorches.append(Scorch(at: target, life: 2.5, big: view.beetles[index].boss))
+            if style != "snowball" && style != "blizzard" {
+                view.scorches.append(Scorch(at: target, life: 2.5, big: view.beetles[index].boss))
+            }
             onKill?(view.beetles[index])
             died = true
         }
@@ -1343,7 +1429,7 @@ final class Overlay {
     // MARK: simulation
 
     private func tick() {
-        let dt: CGFloat = 1.0 / 60.0
+        let dt = CGFloat(Self.step)
         let w = view.bounds.width
         let h = view.bounds.height
         var changed = false

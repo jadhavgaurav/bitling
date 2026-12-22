@@ -58,7 +58,14 @@ async function measure(id) {
   if (debug) page.on('console', (m) => console.log('[page]', m.text()));
   await page.addInitScript((seed) => {
     window.webkit = { messageHandlers: { pet: { postMessage: () => {} } } };
-    window.__petSavedState = JSON.stringify({ ...seed, species: seed.species });
+    window.__petSavedState = JSON.stringify({
+      ...seed,
+      species: seed.species,
+      ...(seed.species === 'olaf' ? {
+        olafSettings: { size: 1, snowIntensity: 0, sprinkleRate: 0, speed: 1, attackFreq: 1, animIntensity: 1, christmasOutfit: 1, screenSnow: 0, personalFlurry: 0 },
+        christmasMode: false,
+      } : {}),
+    });
   }, { ...SEED, species: id });
   await page.goto(`file://${PAGE}`);
   await page.waitForFunction(() => window.petNative && window.petNative.debug);

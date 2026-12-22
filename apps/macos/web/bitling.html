@@ -125,10 +125,14 @@
   @media (prefers-reduced-motion:reduce){ .bubble{animation:none} }
   html.desktop,html.desktop body,html.desktop #app{background:transparent}
   html.desktop .hud,html.desktop .dock{display:none}
-  html.desktop #stage{cursor:default}
+  /* Without a layer of its own the canvas is painted into the page's, which for a stage pet is
+     the whole display, and all of that is handed to the window server again on every frame. */
+  html.desktop #stage{cursor:default;will-change:transform}
   /* width:max-content keeps the bubble from being squeezed into a column when the pet
      stands near the right edge of the window. */
   html.desktop .bubble{white-space:normal;width:max-content;max-width:calc(100vw - 16px);text-align:center;font-size:15px;padding:6px 11px;line-height:1.25}
+  .bubble.olaf-theme{background:linear-gradient(180deg,rgba(248,253,255,0.97) 0%,rgba(222,243,255,0.95) 100%);color:#102a43;border:1.5px solid rgba(112,202,255,0.8);box-shadow:0 10px 28px rgba(14,76,128,0.22),0 0 0 1px rgba(255,255,255,0.8) inset,0 0 18px rgba(125,211,252,0.45)}
+  .bubble.olaf-theme::after{background:rgba(224,244,255,0.97);bottom:-7px;border-right:1.5px solid rgba(112,202,255,0.8);border-bottom:1.5px solid rgba(112,202,255,0.8);border-radius:0 0 3px 0;clip-path:polygon(100% 0,100% 100%,0 100%)}
   .quota-hud {
     position: absolute;
     left: 0;
@@ -522,7 +526,7 @@
     return {
       v: 1, name: '', species: 'robot', hatched: false, taps: 0, born: now(), lastSeen: now(),
       full: 70, energy: 80, joy: 70, care: 0, sound: true, asleep: false,
-      meals: 0, games: 0, pets: 0, stageSeen: 0,
+      meals: 0, games: 0, pets: 0, stageSeen: 0, thirst: 0,
       commits: 0, pushes: 0, bugs: 0, lastCommitAt: 0, prompts: 0,
       bugsDay: '', bugsToday: 0,
       // Shenron gets a compact starting footprint; the control room can still
@@ -530,6 +534,9 @@
       shenronSettings: { size: 0.58, length: 1, speed: 1, motion: 1, depth: 0.65, opacity: 1 },
       gokuSettings: { size: 1, animIntensity: 1, speed: 1, attackFreq: 1 },
       thorSettings: { size: 1, animIntensity: 1, lightningIntensity: 1, speed: 1, attackFreq: 1, stormIntensity: 1 },
+      olafSettings: { size: 1, snowIntensity: 1, sprinkleRate: 1, speed: 1, attackFreq: 1, animIntensity: 1, christmasOutfit: 1, screenSnow: 0, personalFlurry: 0 },
+      olafStats: { hugs: 0, snowballs: 0, sneezes: 0, pops: 0, summerDreams: 0 },
+      christmasMode: false,
       thorUpgradedToday: false,
       dragonBalls: undefined, dragonKills: 0,
     };
@@ -570,6 +577,29 @@
     for (const [key, range] of Object.entries(THOR_SETTING_RANGES)) {
       const value = Number(raw[key]);
       defaults[key] = Number.isFinite(value) ? clamp(value, range[0], range[1]) : defaults[key];
+    }
+    return defaults;
+  }
+  const OLAF_SETTING_RANGES = Object.freeze({
+    size: [0.55, 1.6], snowIntensity: [0, 2.5], sprinkleRate: [0, 2.5],
+    speed: [0.45, 2.0], attackFreq: [0.5, 2.5], animIntensity: [0.5, 2.0],
+    christmasOutfit: [0, 1], screenSnow: [0, 1], personalFlurry: [0, 1],
+  });
+  function normalizeOlafSettings(raw) {
+    const defaults = freshState().olafSettings;
+    if (!raw || typeof raw !== 'object') return defaults;
+    for (const [key, range] of Object.entries(OLAF_SETTING_RANGES)) {
+      const value = Number(raw[key]);
+      defaults[key] = Number.isFinite(value) ? clamp(value, range[0], range[1]) : defaults[key];
+    }
+    return defaults;
+  }
+  function normalizeOlafStats(raw) {
+    const defaults = freshState().olafStats;
+    if (!raw || typeof raw !== 'object') return defaults;
+    for (const key of Object.keys(defaults)) {
+      const value = Math.floor(Number(raw[key]));
+      defaults[key] = Number.isFinite(value) && value >= 0 ? value : 0;
     }
     return defaults;
   }
@@ -631,6 +661,13 @@
   else { awayMs = now() - state.lastSeen; applyElapsed(state, awayMs); }
   state.shenronSettings = normalizeShenronSettings(state.shenronSettings);
   state.gokuSettings = normalizeGokuSettings(state.gokuSettings);
+  state.olafSettings = normalizeOlafSettings(state.olafSettings);
+  // Screen-wide snow used to be on for everyone and repaints the entire display. Turn it off once;
+  // the Screen Snow button still brings it back for anyone who wants it.
+  if (!state.snowMadeOptional) { state.olafSettings.screenSnow = 0; state.snowMadeOptional = true; }
+  state.olafStats = normalizeOlafStats(state.olafStats);
+  if (typeof state.christmasMode !== 'boolean') state.christmasMode = false;
+  state.thirst = clamp(Number(state.thirst) || 0, 0, 1);
   if (state.species === 'dragon' && state.name === 'Ember') state.name = 'Shenron';
   if (state.dragonBalls === undefined) {
     state.dragonBalls = clamp(state.commits || Math.floor((state.care || 0) / 60), 0, 7);
@@ -713,7 +750,12 @@
       if (!this.ctx) {
         try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { this.ctx = null; }
       }
-      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      if (!this.ctx) return;
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      // An open context keeps the sound hardware running even in silence, so close it down once
+      // the last sound (all of them shorter than this) has finished.
+      clearTimeout(this._quiet);
+      this._quiet = setTimeout(() => { if (this.ctx) this.ctx.suspend().catch(() => {}); }, 10000);
     },
     playPika(key, vol = 0.92) {
       if (!state.sound) return;
@@ -761,6 +803,7 @@
     },
     tone(f0, f1, dur, type = 'sine', gain = 0.07) {
       if (!state.sound || !this.ctx) return;
+      this.ensure();
       const t = this.ctx.currentTime;
       const o = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -898,6 +941,60 @@
     },
     marioChirp() {
       this.marioCoin();
+    },
+    olafChime() {
+      // Sparkling Christmas sleigh-bell arpeggio
+      [784, 988, 1175, 1568].forEach((f, i) => {
+        setTimeout(() => this.tone(f, f * 1.01, 0.24, 'sine', 0.045), i * 65);
+      });
+    },
+    olafGiggle() {
+      [520, 660, 590, 740, 820].forEach((f, i) => {
+        setTimeout(() => this.tone(f, f * 1.12, 0.09, 'triangle', 0.055), i * 58);
+      });
+    },
+    olafHug() {
+      this.tone(440, 587, 0.18, 'sine', 0.055);
+      setTimeout(() => this.tone(587, 784, 0.22, 'sine', 0.06), 110);
+      setTimeout(() => this.tone(880, 1046, 0.3, 'triangle', 0.05), 220);
+    },
+    olafSneeze() {
+      this.tone(240, 480, 0.26, 'sine', 0.04);
+      setTimeout(() => {
+        this.tone(920, 190, 0.13, 'sawtooth', 0.07);
+        this.tone(540, 140, 0.16, 'triangle', 0.08);
+      }, 300);
+      setTimeout(() => this.tone(680, 960, 0.08, 'sine', 0.04), 470);
+    },
+    olafPop() {
+      this.tone(280, 620, 0.09, 'sine', 0.08);
+      setTimeout(() => this.tone(420, 260, 0.11, 'triangle', 0.06), 280);
+    },
+    olafSnowball() {
+      this.tone(520, 190, 0.13, 'triangle', 0.06);
+      this.tone(880, 320, 0.08, 'sine', 0.035);
+    },
+    olafSplat() {
+      this.tone(260, 95, 0.1, 'triangle', 0.07);
+      this.tone(1100, 420, 0.07, 'sine', 0.025);
+    },
+    olafBlizzard() {
+      [523, 659, 784, 1046, 1319, 1568].forEach((f, i) => {
+        setTimeout(() => this.tone(f, f * 0.92, 0.22, 'triangle', 0.045), i * 55);
+      });
+      setTimeout(() => this.tone(180, 420, 0.48, 'sine', 0.04), 100);
+    },
+    olafJingle() {
+      const notes = [
+        [659, 0.12], [659, 0.12], [659, 0.24],
+        [659, 0.12], [659, 0.12], [659, 0.24],
+        [659, 0.12], [784, 0.12], [523, 0.16], [587, 0.1], [659, 0.3],
+      ];
+      let t = 0;
+      notes.forEach(([f, d]) => {
+        setTimeout(() => this.tone(f, f, d * 0.9, 'sine', 0.048), t);
+        t += Math.round(d * 1000) + 25;
+      });
     },
     thorThunder() {
       this.tone(110, 35, 0.6, 'triangle', 0.12);
@@ -3247,6 +3344,2134 @@
     }
   });
 
+  // ---------------------------------------------------------------- Olaf (Volumetric 3D-feel Snowman + Christmas Update)
+  // Built entirely in real-time Canvas 2D with zero static images: sculpted multi-stop
+  // subsurface snow shading, ambient occlusion, Fresnel ice rims, articulated bark twig
+  // arms/fingers/hair, 3D ribbed carrot nose (removable during sneezes!), poppable head,
+  // glossy coal buttons, plush spring-physics Santa hat & Nordic knit scarf, personal
+  // flurry cloud, full-screen flight, arcing snowballs, and interactive desktop snow.
+  const OLAF_MAX_FLAKES_DESKTOP = 100;
+  const OLAF_MAX_FLAKES_COMPACT = 48;
+  const OLAF_MAX_SPRINKLES = 140;
+  const OLAF_MAX_SNOWBALLS = 24;
+  const OLAF_MAX_SPLATS = 18;
+  const OLAF_GAGS = ['hug', 'sneeze', 'headpop', 'snowball', 'summer'];
+
+  // Seeded deterministic snow-grain micro-specks per snowball (never flickers frame to frame)
+  function makeSnowGrain(count, seed) {
+    const out = [];
+    let s = seed | 0;
+    const rng = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < count; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = Math.sqrt(rng()) * 0.88;
+      out.push({
+        x: Math.cos(a) * d,
+        y: Math.sin(a) * d,
+        sz: 0.018 + rng() * 0.032,
+        ph: rng() * Math.PI * 2,
+        bright: rng() > 0.45,
+      });
+    }
+    return out;
+  }
+  const OLAF_GRAIN_BELLY = makeSnowGrain(26, 1225);
+  const OLAF_GRAIN_CHEST = makeSnowGrain(18, 2026);
+  const OLAF_GRAIN_HEAD = makeSnowGrain(48, 3141);
+
+  // The 3MF head spans 41 mm at the cheeks and 61 mm from crown to neck.
+  // Local distances are fractions of petR, so the chin still meets the chest.
+  const OLAF_HEAD = { height: 1.86, rx: 0.435, ry: 0.65, eyeY: -0.306, noseY: -0.15 };
+  const OLAF_SNEEZE_DURATION = 1.45;
+  const OLAF_NOSE_RELEASE = 0.30;
+
+  // Mouth half-width, opening and corner lift share the same units as the head.
+  // Eye openness runs from closed to wide. Brow slope is positive for raised inner ends.
+  const OLAF_FACES = {
+    smile:       { width: 0.335, gap: 0,     lift: 0.190, eyes: 1.00, brow: 0.008, slope: 0.19, skew: 0.000, round: 0 },
+    happy:       { width: 0.330, gap: 0.235, lift: 0.126, eyes: 0.96, brow: 0.014, slope: 0.14, skew: 0.006, round: 0 },
+    laugh:       { width: 0.340, gap: 0.306, lift: 0.138, eyes: 0.40, brow: 0.020, slope: 0.10, skew: 0.002, round: 0 },
+    hug:         { width: 0.310, gap: 0.210, lift: 0.142, eyes: 0,    brow: 0.002, slope: 0.16, skew: 0.000, round: 0 },
+    wink:        { width: 0.300, gap: 0.135, lift: 0.155, eyes: 1.00, brow: 0.008, slope: 0.10, skew: 0.046, round: 0 },
+    curious:     { width: 0.300, gap: 0.102, lift: 0.125, eyes: 1.06, brow: 0.013, slope: 0.20, skew: 0.039, round: 0 },
+    surprise:    { width: 0.125, gap: 0.216, lift: 0,     eyes: 1.11, brow: 0.023, slope: 0.17, skew: 0,     round: 1 },
+    sneeze:      { width: 0.140, gap: 0.259, lift: 0,     eyes: 0,    brow: 0,     slope: 0.08, skew: 0,     round: 1 },
+    focused:     { width: 0.320, gap: 0,     lift: 0.143, eyes: 0.86, brow: 0.006, slope: 0.15, skew: 0.008, round: 0 },
+    encouraging: { width: 0.310, gap: 0.194, lift: 0.137, eyes: 1.02, brow: 0.012, slope: 0.23, skew: 0.021, round: 0 },
+    hopeful:     { width: 0.305, gap: 0,     lift: 0.134, eyes: 1.06, brow: 0.014, slope: 0.25, skew: 0.009, round: 0 },
+    sleepy:      { width: 0.300, gap: 0,     lift: 0.148, eyes: 0.44, brow: -0.02, slope: 0.13, skew: 0.000, round: 0 },
+    sleep:       { width: 0.285, gap: 0,     lift: 0.140, eyes: 0,    brow: -0.03, slope: 0.14, skew: 0.002, round: 0 },
+    yawn:        { width: 0.130, gap: 0.250, lift: 0,     eyes: 0.16, brow: 0,     slope: 0.23, skew: 0,     round: 1 },
+    chew:        { width: 0.294, gap: 0.022, lift: 0.125, eyes: 0.84, brow: 0.007, slope: 0.13, skew: 0.032, round: 0 },
+    summer:      { width: 0.302, gap: 0.186, lift: 0.132, eyes: 0.88, brow: 0.018, slope: 0.08, skew: 0.012, round: 0 },
+  };
+  const OLAF_FACE_KEYS = Object.keys(OLAF_FACES.smile);
+
+  // Keep spontaneous reactions separate from action timers and saved pet needs.
+  // Durations are in seconds, with a small head tilt in radians.
+  const OLAF_IDLE_FACES = [
+    { name: 'happy',   duration: 1.55, tilt: 0.045 },
+    { name: 'wink',    duration: 0.68, tilt: 0.085 },
+    { name: 'curious', duration: 1.38, tilt: -0.105 },
+    { name: 'hug',     duration: 1.15, tilt: -0.055 },
+    { name: 'laugh',   duration: 1.26, tilt: 0.065 },
+  ];
+
+  let olafHostScale = 1;
+  const olafState = {
+    init: false,
+    // Flight / roam state on desktop stage
+    tx: 0, ty: 0, vx: 0, vy: 0,
+    nextRoam: 2.5,
+    pitch: 0, bank: 0,
+    expression: 'smile',
+    face: { ...OLAF_FACES.smile },
+    idleBag: [], idleFace: null, lastIdleFace: null, idleT: rand(1.8, 3.4), idleTilt: 0,
+    blinkT: 2.6, blinking: 0, winkT: 0,
+    // Cursor tracking & mouse reactions
+    lookX: 0, lookY: 0,
+    hugReach: 0,
+    tickleCd: 0,
+    swipeCd: 0,
+    lastCursorX: 0, lastCursorY: 0,
+    lastCursorValid: false,
+    lastSnowballPtrDown: -1e9,
+    gagCursor: 0,
+    activeAction: 'idle',
+    // Spring-physics secondary motion
+    hairAngle: 0, hairVel: 0,
+    hatAngle: 0, hatVel: 0,
+    scarfAngle: 0, scarfVel: 0,
+    // Signature gags
+    hugT: 0,
+    sneezeT: 0,
+    noseDetached: false,
+    noseX: 0, noseY: 0, noseVx: 0, noseVy: 0, noseRot: 0, noseRotV: 0,
+    headPopT: 0,
+    headOffY: 0, headVelY: 0, headRot: 0,
+    summerT: 0,
+    danceT: 0,
+    spinT: 0,
+    tossT: 0,
+    tossDir: 1,
+    blizzardT: 0,
+    blizzardVolley: 0,
+    sprinkleAcc: 0,
+    // Pooled VFX
+    snowflakes: [],
+    sprinkles: [],
+    snowballs: [],
+    splats: [],
+  };
+
+  function getOlafSettings() {
+    if (!state.olafSettings || typeof state.olafSettings !== 'object') {
+      state.olafSettings = normalizeOlafSettings(null);
+    }
+    return state.olafSettings;
+  }
+
+  function getOlafScale() {
+    const s = getOlafSettings();
+    return clamp((Number(s.size) || 1) * olafHostScale, 0.45, 2.2);
+  }
+
+  function resetOlafState(clearSnowflakes = false) {
+    olafState.init = false;
+    olafState.vx = 0; olafState.vy = 0;
+    olafState.nextRoam = 30;
+    olafState.pitch = 0; olafState.bank = 0;
+    olafState.expression = 'smile';
+    Object.assign(olafState.face, OLAF_FACES.smile);
+    olafState.idleBag.length = 0;
+    olafState.idleFace = null;
+    olafState.lastIdleFace = null;
+    olafState.idleT = rand(1.8, 3.4);
+    olafState.idleTilt = 0;
+    olafState.blinkT = 2.6;
+    olafState.blinking = 0;
+    olafState.winkT = 0;
+    olafState.lookX = 0; olafState.lookY = 0;
+    olafState.hugReach = 0;
+    olafState.tickleCd = 0; olafState.swipeCd = 0;
+    olafState.hairAngle = 0; olafState.hairVel = 0;
+    olafState.hatAngle = 0; olafState.hatVel = 0;
+    olafState.scarfAngle = 0; olafState.scarfVel = 0;
+    olafState.lastCursorValid = false;
+    olafState.activeAction = 'idle';
+    olafState.hugT = 0;
+    olafState.sneezeT = 0;
+    olafState.noseDetached = false;
+    olafState.noseX = 0; olafState.noseY = 0; olafState.noseVx = 0; olafState.noseVy = 0; olafState.noseRot = 0; olafState.noseRotV = 0;
+    olafState.headPopT = 0; olafState.headOffY = 0; olafState.headVelY = 0; olafState.headRot = 0;
+    olafState.summerT = 0; olafState.danceT = 0; olafState.spinT = 0; olafState.tossT = 0;
+    olafState.blizzardT = 0; olafState.blizzardVolley = 0; olafState.sprinkleAcc = 0;
+    olafState.snowballs.length = 0;
+    olafState.splats.length = 0;
+    olafState.sprinkles.length = 0;
+    if (clearSnowflakes) {
+      olafState.snowflakes.length = 0;
+      olafHostScale = 1;
+    }
+  }
+
+  function olafBugPos(bug, isHost) {
+    if (!bug || typeof bug.x !== 'number' || !Number.isFinite(bug.x)) return null;
+    if (isHost) {
+      if (typeof bug.y !== 'number' || !Number.isFinite(bug.y)) return null;
+      return { x: bug.x, y: bug.y };
+    }
+    const alt = (typeof bug.altitude === 'number' && Number.isFinite(bug.altitude)) ? bug.altitude : 0;
+    const y = groundY - 9 * scale - alt;
+    if (!Number.isFinite(y)) return null;
+    return { x: bug.x, y };
+  }
+
+  function resolveOlafTargetBug() {
+    if (swarmOn() && hostBugs.length) {
+      if (pet.zapAim && pet.zapAim.host) {
+        const matched = hostBugs.find((b) => b && b.huntable && b.id === pet.zapAim.id);
+        if (matched) return olafBugPos(matched, true);
+      }
+      const firstHuntable = hostBugs.find((b) => b && b.huntable);
+      return firstHuntable ? olafBugPos(firstHuntable, true) : null;
+    }
+    if (pet.zapAim && !pet.zapAim.host && pet.zapAim.bug && pet.zapAim.bug.alive) {
+      return olafBugPos(pet.zapAim.bug, false);
+    }
+    const alive = bugs.find((b) => b && b.alive);
+    return alive ? olafBugPos(alive, false) : null;
+  }
+
+  function olafSnowEnabled() {
+    const s = getOlafSettings();
+    if (state.species === 'olaf') return s.screenSnow >= 0.5 && s.snowIntensity > 0.02;
+    return !!state.christmasMode && s.screenSnow >= 0.5 && s.snowIntensity > 0.02;
+  }
+
+  function olafOutfitOn() {
+    return getOlafSettings().christmasOutfit >= 0.5;
+  }
+
+  function olafFlurryOn() {
+    return false;
+  }
+
+  function olafPose(r) {
+    const f = pet.facing || 1;
+    const t = pet.t;
+    const intensity = clamp(getOlafSettings().animIntensity || 1, 0.5, 2.0);
+    const bob = (state.asleep ? Math.sin(t * 1.8) * 1.8 : Math.sin(t * 3.1) * r * 0.055 * intensity)
+      - (olafState.danceT > 0 ? Math.abs(Math.sin(t * 8.5)) * r * 0.18 : 0);
+    const danceSway = olafState.danceT > 0 ? Math.sin(t * 4.25) * 0.14 : 0;
+    const spinRot = olafState.spinT > 0 ? Math.sin(olafState.spinT * Math.PI * 2.2) * 0.45 : 0;
+    const sq = pet.sq || 0;
+    const windup = olafState.sneezeT > OLAF_SNEEZE_DURATION - OLAF_NOSE_RELEASE;
+    const sx = 1 - sq * 0.45 + (windup ? 0.08 : 0);
+    const sy = 1 + sq * 0.48 - (windup ? 0.06 : 0);
+    const angle = olafState.bank + olafState.pitch * f + danceSway + spinRot + (pet.tilt || 0);
+    const headY = -r * OLAF_HEAD.height + olafState.headOffY;
+    const headAngle = olafState.lookX * 0.055 + olafState.headRot + olafState.idleTilt;
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    const worldX = pet.x - sin * sy * headY;
+    const worldY = pet.y + bob + cos * sy * headY;
+    // Use the same head origin for rendering, cursor tracking, hit testing and the sneeze.
+    function point(x, y) {
+      const dx = (x * Math.cos(headAngle) - y * Math.sin(headAngle)) * r * sx;
+      const dy = (x * Math.sin(headAngle) + y * Math.cos(headAngle)) * r * sy;
+      return { x: worldX + dx * cos - dy * sin, y: worldY + dx * sin + dy * cos };
+    }
+    const turn = olafState.lookX * 0.026;
+    const lift = olafState.lookY * 0.014;
+    return { bob, angle, sx, sy, headY, headAngle, worldX, worldY, turn, lift, point };
+  }
+
+  function olafHit(x, y) {
+    const r = petR();
+    if (Math.hypot(x - pet.x, y - (pet.y - r * 0.65)) < r * 0.85) return true;
+    if (Math.hypot(x - pet.x, y - (pet.y - r * 1.26)) < r * 0.72) return true;
+    const pose = olafPose(r);
+    if (Math.hypot(x - pose.worldX, y - pose.worldY) < r * (OLAF_HEAD.ry + 0.06)) return true;
+    // Outstretched hugging twig arms catch friendly clicks too
+    const armReach = r * (0.95 + olafState.hugReach * 0.35);
+    if (Math.abs(x - pet.x) < armReach && y >= pet.y - r * 1.75 && y <= pet.y - r * 0.85) return true;
+    return false;
+  }
+
+  function spawnOlafSprinkle(x, y, count, opts = {}) {
+    const rate = opts.force ? 1 : getOlafSettings().sprinkleRate;
+    if (rate <= 0.01) return;
+    const n = opts.force ? count : Math.max(1, Math.round(count * clamp(rate, 0.25, 2)));
+    for (let i = 0; i < n; i++) {
+      if (olafState.sprinkles.length >= OLAF_MAX_SPRINKLES) olafState.sprinkles.shift();
+      const spread = opts.spread !== undefined ? opts.spread : 18;
+      const vxBase = opts.vx !== undefined ? opts.vx : 0;
+      const vyBase = opts.vy !== undefined ? opts.vy : 22;
+      olafState.sprinkles.push({
+        x: x + rand(-spread, spread),
+        y: y + rand(-spread * 0.6, spread * 0.6),
+        vx: vxBase + rand(-55, 55),
+        vy: vyBase + rand(-35, 65),
+        sz: (opts.size || rand(2.2, 6.2)) * rand(0.75, 1.3),
+        rot: rand(0, Math.PI * 2),
+        rotV: rand(-3.5, 3.5),
+        life: 0,
+        dur: (opts.dur || rand(1.1, 2.5)),
+        kind: opts.kind || (Math.random() < 0.45 ? 'star' : (Math.random() < 0.5 ? 'spark' : 'puff')),
+        hue: opts.hue !== undefined ? opts.hue : (Math.random() < 0.3 ? 198 : 206),
+      });
+    }
+  }
+
+  function ensureOlafSnowflake(fromTop) {
+    const targetW = Math.max(W, 1);
+    const targetH = Math.max(H, 1);
+    const layerRoll = Math.random();
+    const layer = layerRoll < 0.42 ? 0 : (layerRoll < 0.84 ? 1 : 2);
+    return {
+      x: rand(-20, targetW + 20),
+      y: fromTop ? rand(-24, -4) : rand(0, targetH),
+      vx: rand(-10, 10) * (0.4 + layer * 0.45),
+      vy: (layer === 0 ? rand(18, 32) : (layer === 1 ? rand(34, 58) : rand(58, 92))),
+      sz: (layer === 0 ? rand(1.4, 2.6) : (layer === 1 ? rand(2.8, 5.2) : rand(5.0, 8.6))),
+      alpha: (layer === 0 ? rand(0.32, 0.55) : (layer === 1 ? rand(0.55, 0.85) : rand(0.28, 0.48))),
+      swayAmp: rand(12, 34) * (0.5 + layer * 0.35),
+      swayFreq: rand(0.5, 1.35),
+      phase: rand(0, Math.PI * 2),
+      rot: rand(0, Math.PI * 2),
+      rotV: rand(-1.8, 1.8),
+      layer,
+      crystal: layer === 1 && Math.random() < 0.65,
+    };
+  }
+
+  function throwOlafSnowball(tx, ty, opts = {}) {
+    if (state.species !== 'olaf' || !state.hatched || state.asleep) return;
+    if (typeof tx !== 'number' || typeof ty !== 'number' || !Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const speed = (typeof o.speed === 'number' && Number.isFinite(o.speed) && o.speed > 0) ? o.speed : 580;
+    const g = (typeof o.gravity === 'number' && Number.isFinite(o.gravity) && o.gravity >= 0) ? o.gravity : 420;
+    const sizeMult = (typeof o.size === 'number' && Number.isFinite(o.size) && o.size > 0) ? clamp(o.size, 0.08, 0.45) : 0.21;
+    const r = petR();
+    const dir = tx >= pet.x ? 1 : -1;
+    pet.facing = dir;
+    const ox = pet.x + dir * r * 0.66;
+    const oy = pet.y - r * 1.36;
+    const dx = tx - ox;
+    const dy = ty - oy;
+    const dist = Math.max(40, Math.hypot(dx, dy));
+    const flightTime = clamp(dist / speed, 0.22, 0.72);
+    const vx = dx / flightTime;
+    const vy = (dy - 0.5 * g * flightTime * flightTime) / flightTime;
+
+    if (olafState.snowballs.length >= OLAF_MAX_SNOWBALLS) olafState.snowballs.shift();
+    olafState.snowballs.push({
+      x: ox, y: oy, vx, vy, g,
+      tx, ty,
+      r: Math.max(6, r * sizeMult),
+      rot: 0, rotV: dir * rand(7, 13),
+      life: 0, maxLife: flightTime + 0.08,
+      trail: [],
+      isBoss: !!o.isBoss,
+    });
+    olafState.tossT = 0.38;
+    olafState.tossDir = dir;
+    state.olafStats.snowballs += 1;
+    spawnOlafSprinkle(ox, oy, 5, { spread: 8, vx: vx * 0.15, vy: -25, size: 4, dur: 0.7, force: true });
+    if (!o.silent) audio.olafSnowball();
+  }
+
+  function triggerOlafHug(targetX, targetY) {
+    olafState.hugT = 2.0;
+    olafState.activeAction = 'hug';
+    state.olafStats.hugs += 1;
+    state.joy = clamp(state.joy + 3);
+    pet.happy = Math.max(pet.happy, 2.0);
+    pet.sq = -0.09;
+    const curActive = pointer.over && (pet.t - pointer.lastT < 3.5);
+    const cx = targetX !== undefined ? targetX : (curActive ? pointer.x : pet.x + pet.facing * 120);
+    const cy = targetY !== undefined ? targetY : (curActive ? pointer.y : pet.y - petR());
+    if (Math.abs(cx - pet.x) > 8) pet.facing = cx >= pet.x ? 1 : -1;
+    if (DESKTOP && W >= 600) {
+      const margin = Math.min(W * 0.5, Math.max(60, petHalfWidth()));
+      const minY = Math.min(H - 30, Math.max(0, petR() * 3.4 + 28));
+      const maxY = Math.max(minY, H - 30);
+      olafState.tx = clamp(cx - pet.facing * petR() * 0.5, margin, Math.max(margin, W - margin));
+      olafState.ty = clamp(cy + petR() * 0.6, minY, maxY);
+    }
+    spawn('heart', pet.x, pet.y - petR() * 2.1, 6, { spread: petR() * 0.85, vx: 55, vy: -95, size: 11, dur: 1.5 });
+    spawnOlafSprinkle(pet.x, pet.y - petR() * 1.4, 14, { spread: petR() * 0.7, vy: -45, kind: 'star', force: true });
+    audio.olafHug();
+    say(pick([
+      "Hi everyone! I'm Olaf and I like warm hugs!",
+      "Come here! Warm hug incoming!",
+      "Some people are worth melting for!",
+      "Ooh, I love hugs! Wait—do you have warm hands?",
+    ]), 2600);
+    saveState();
+  }
+
+  function triggerOlafSneeze() {
+    if (olafState.sneezeT > 0.2) return;
+    olafState.sneezeT = OLAF_SNEEZE_DURATION;
+    olafState.activeAction = 'sneeze';
+    olafState.noseDetached = false;
+    state.olafStats.sneezes += 1;
+    audio.olafSneeze();
+    say(pick(["Ah... ah... ACHOO!!", "Whoa—my nose!", "Did somebody sprinkle pepper?", "Excuse me! Lost my carrot again!"]), 2400);
+    saveState();
+  }
+
+  function triggerOlafHeadPop() {
+    if (olafState.headPopT > 0.2) return;
+    olafState.headPopT = 1.35;
+    olafState.headVelY = -petR() * 6.2;
+    olafState.activeAction = 'headpop';
+    state.olafStats.pops += 1;
+    spawnOlafSprinkle(pet.x, pet.y - petR() * 1.65, 16, { spread: petR() * 0.5, vy: -80, size: 4.5, dur: 1.0, force: true });
+    audio.olafPop();
+    say(pick(["Wheee! Heads up!", "Ooh, I just saw the ceiling!", "Don't worry, it snaps right back!", "Catch me!"]), 2300);
+    saveState();
+  }
+
+  function triggerOlafSummerDream() {
+    olafState.summerT = 4.6;
+    olafState.activeAction = 'summer';
+    state.olafStats.summerDreams += 1;
+    spawn('spark', pet.x, pet.y - petR() * 2.2, 10, { spread: petR() * 0.9, vx: 55, vy: -70, size: 8, hue: 46, dur: 1.2 });
+    audio.olafChime();
+    say(pick([
+      "In summer!! Put me in summer and I'll be a happy snowman!",
+      "Winter's a good time to stay in and cuddle... but summer!",
+      "I just wanna lay on the beach and get a nice golden tan!",
+      "Wait... what happens to solid water in heat?",
+    ]), 3200);
+    saveState();
+  }
+
+  function triggerOlafSprinkleBurst() {
+    const r = petR();
+    olafState.activeAction = 'sprinkle';
+    olafState.spinT = 0.85;
+    pet.happy = Math.max(pet.happy, 1.8);
+    spawnOlafSprinkle(pet.x, pet.y - r * 1.6, 36, { spread: r * 1.1, vx: 120, vy: -90, size: 5.5, dur: 2.3, force: true });
+    audio.olafChime();
+    say(pick(["Let it snow, let it snow!", "Personal flurry, extra fluffy!", "Ooh, sparkly!", "Winter magic!"]), 2200);
+  }
+
+  function triggerOlafDance() {
+    olafState.danceT = 3.8;
+    olafState.activeAction = 'dance';
+    pet.happy = Math.max(pet.happy, 3.0);
+    spawnOlafSprinkle(pet.x, pet.y - petR() * 2.0, 18, { spread: petR() * 0.8, vy: -50, kind: 'star', force: true });
+    audio.olafJingle();
+    say(pick(["Jingle bells, jingle bells! ♪", "Watch my twig-arm groove!", "Merry Christmas, friend! ♪", "This is my happy snow dance!"]), 3000);
+  }
+
+  function triggerOlafBlizzard() {
+    olafState.blizzardT = 2.6;
+    olafState.blizzardVolley = 0;
+    olafState.activeAction = 'blizzard';
+    audio.olafBlizzard();
+    spawnOlafSprinkle(pet.x, pet.y - petR() * 1.5, 42, { spread: petR() * 1.3, vx: 160, vy: -110, size: 5.8, dur: 2.1, force: true });
+    say(pick(["SNOWBALL BLIZZARD!!", "Incoming flurry! Take cover!", "Wait till you see my mega-snowball!"]), 2600);
+  }
+
+  function triggerOlafAction(action) {
+    if (!state.hatched) { eggTap(); return; }
+    if (state.asleep) wake();
+    audio.ensure();
+    const r = petR();
+    switch (action) {
+      case 'hug': triggerOlafHug(); break;
+      case 'sneeze': triggerOlafSneeze(); break;
+      case 'headpop': triggerOlafHeadPop(); break;
+      case 'snowball': {
+        const target = resolveOlafTargetBug();
+        const maxX = Math.max(0, W - 50);
+        const minX = Math.min(50, maxX);
+        const maxY = Math.max(0, H - 50);
+        const minY = Math.min(80, maxY);
+        const tx = target ? target.x : clamp(pet.x + (pet.facing || 1) * Math.max(180, W * 0.25), minX, maxX);
+        const ty = target ? target.y : clamp(pet.y - r * 0.4, minY, maxY);
+        olafState.activeAction = 'snowball';
+        throwOlafSnowball(tx, ty);
+        say(pick(["Think fast! Snowball!", "Heads up!", "Special delivery: one fluffy snowball!"]), 1900);
+        break;
+      }
+      case 'blizzard': triggerOlafBlizzard(); break;
+      case 'summer': triggerOlafSummerDream(); break;
+      case 'sprinkle': triggerOlafSprinkleBurst(); break;
+      case 'dance': triggerOlafDance(); break;
+      case 'nextGag': {
+        const gag = OLAF_GAGS[olafState.gagCursor % OLAF_GAGS.length];
+        olafState.gagCursor += 1;
+        triggerOlafAction(gag);
+        break;
+      }
+      default: triggerOlafHug(); break;
+    }
+  }
+
+  function getOlafSnapshot() {
+    const s = getOlafSettings();
+    return {
+      action: olafState.activeAction || 'idle',
+      snowflakes: olafState.snowflakes.length + olafState.sprinkles.length,
+      snowballsActive: olafState.snowballs.length,
+      hugs: state.olafStats.hugs || 0,
+      snowballs: state.olafStats.snowballs || 0,
+      sneezes: state.olafStats.sneezes || 0,
+      pops: state.olafStats.pops || 0,
+      summerDreams: state.olafStats.summerDreams || 0,
+      christmasMode: !!state.christmasMode,
+      screenSnow: s.screenSnow >= 0.5,
+      outfit: s.christmasOutfit >= 0.5,
+      flurry: s.personalFlurry >= 0.5,
+      settings: { ...s },
+    };
+  }
+
+  function setOlafSetting(key, value) {
+    if (key === 'christmasMode') {
+      state.christmasMode = !!value && value !== '0' && value !== 'false';
+      saveState();
+      return;
+    }
+    if (!Object.hasOwn(OLAF_SETTING_RANGES, key)) return;
+    const num = Number(value);
+    if (!Number.isFinite(num)) return;
+    const range = OLAF_SETTING_RANGES[key];
+    state.olafSettings[key] = clamp(num, range[0], range[1]);
+    saveState();
+    if (key === 'size' && state.species === 'olaf') {
+      const keepY = pet.y;
+      resize();
+      if (olafState.init && DESKTOP && W >= 600) {
+        const minY = Math.min(H - 28, Math.max(0, petR() * 3.4 + 28));
+        const maxY = Math.max(minY, H - 36);
+        pet.y = clamp(keepY, minY, maxY);
+        olafState.ty = pet.y;
+      }
+    }
+  }
+
+  function updateOlafSnow(dt) {
+    const snowOn = olafSnowEnabled();
+    const s = getOlafSettings();
+    const baseMax = (DESKTOP && W >= 600) ? OLAF_MAX_FLAKES_DESKTOP : OLAF_MAX_FLAKES_COMPACT;
+    const targetCount = snowOn ? Math.round(clamp(baseMax * s.snowIntensity, 0, OLAF_MAX_FLAKES_DESKTOP)) : 0;
+
+    // Gracefully grow or let excess snowflakes drift out
+    while (olafState.snowflakes.length < targetCount && olafState.snowflakes.length < OLAF_MAX_FLAKES_DESKTOP) {
+      olafState.snowflakes.push(ensureOlafSnowflake(olafState.snowflakes.length > targetCount * 0.45));
+    }
+
+    const wind = Math.sin(pet.t * 0.28) * 26 + (state.species === 'olaf' ? olafState.vx * 0.08 : 0);
+    for (let i = olafState.snowflakes.length - 1; i >= 0; i--) {
+      const f = olafState.snowflakes[i];
+      f.phase += f.swayFreq * dt;
+      f.x += (f.vx + Math.sin(f.phase) * f.swayAmp + wind * (0.3 + f.layer * 0.35)) * dt;
+      f.y += f.vy * dt * (0.65 + clamp(s.snowIntensity, 0.3, 1.5) * 0.35);
+      f.rot += f.rotV * dt;
+      if (f.y > H + 16 || f.x < -40 || f.x > W + 40) {
+        if (olafState.snowflakes.length > targetCount) {
+          olafState.snowflakes.splice(i, 1);
+        } else {
+          olafState.snowflakes[i] = ensureOlafSnowflake(true);
+        }
+      }
+    }
+
+    // Update Olaf's personal sprinkle trail flakes
+    for (let i = olafState.sprinkles.length - 1; i >= 0; i--) {
+      const p = olafState.sprinkles[i];
+      p.life += dt;
+      if (p.life >= p.dur || p.y > H + 20) {
+        olafState.sprinkles.splice(i, 1);
+        continue;
+      }
+      p.vx *= Math.pow(0.45, dt);
+      p.vy += 42 * dt;
+      p.x += (p.vx + Math.sin(pet.t * 3 + p.rot) * 18) * dt;
+      p.y += p.vy * dt;
+      p.rot += p.rotV * dt;
+    }
+
+    // Update active arcing snowballs
+    for (let i = olafState.snowballs.length - 1; i >= 0; i--) {
+      const b = olafState.snowballs[i];
+      b.life += dt;
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 9) b.trail.shift();
+      b.vy += b.g * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.rot += b.rotV * dt;
+
+      // Check live collision against moving local bugs (and visual splat against huntable host swarm bugs)
+      let hitBug = false;
+      let hitX = b.x;
+      let hitY = b.y;
+      if (state.species === 'olaf') {
+        for (let j = bugs.length - 1; j >= 0; j--) {
+          const bug = bugs[j];
+          if (!bug || !bug.alive) continue;
+          const bp = olafBugPos(bug, false);
+          if (!bp) continue;
+          const hitRad = b.r + (bug.boss ? 26 : 16) * scale;
+          if (Math.hypot(b.x - bp.x, b.y - bp.y) <= hitRad) {
+            hitBug = true;
+            hitX = bp.x;
+            hitY = bp.y;
+            squashBug(bug, true, false);
+            break;
+          }
+        }
+        if (!hitBug && swarmOn() && hostBugs.length) {
+          for (let j = 0; j < hostBugs.length; j++) {
+            const hb = hostBugs[j];
+            if (!hb || !hb.huntable) continue;
+            const bp = olafBugPos(hb, true);
+            if (!bp) continue;
+            const hitRad = b.r + (hb.boss ? 28 : 18) * scale;
+            if (Math.hypot(b.x - bp.x, b.y - bp.y) <= hitRad) {
+              hitBug = true;
+              hitX = bp.x;
+              hitY = bp.y;
+              break;
+            }
+          }
+        }
+      }
+
+      const hitFloor = b.y >= H - 10;
+      if (hitBug || b.life >= b.maxLife || hitFloor) {
+        const minX = Math.min(8, W), maxX = Math.max(minX, W - 8);
+        const minY = Math.min(8, H), maxY = Math.max(minY, H - 8);
+        const ix = clamp(hitBug ? hitX : b.x, minX, maxX);
+        const iy = clamp(hitBug ? hitY : (hitFloor ? H - 10 : b.y), minY, maxY);
+        spawnOlafSprinkle(ix, iy, hitBug ? (b.isBoss ? 22 : 16) : (b.isBoss ? 22 : 13), {
+          spread: b.r * 1.1, vx: b.vx * 0.22, vy: hitBug ? -110 : -95,
+          size: b.isBoss ? 5.6 : 4.2, dur: 1.15, kind: hitBug ? 'star' : undefined, force: true,
+        });
+        if (olafState.splats.length >= OLAF_MAX_SPLATS) olafState.splats.shift();
+        olafState.splats.push({ x: ix, y: iy, r: b.r * (b.isBoss ? 2.1 : 1.55), life: 0, dur: 2.2, seed: rand(0, 100) });
+        audio.olafSplat();
+        olafState.snowballs.splice(i, 1);
+      }
+    }
+
+    // Update melting snow splat decals
+    for (let i = olafState.splats.length - 1; i >= 0; i--) {
+      const sp = olafState.splats[i];
+      sp.life += dt;
+      if (sp.life >= sp.dur) olafState.splats.splice(i, 1);
+    }
+  }
+
+  function olafExpression() {
+    const o = olafState;
+    if (state.asleep) return 'sleep';
+    if (o.sneezeT > 0) {
+      const elapsed = OLAF_SNEEZE_DURATION - o.sneezeT;
+      if (elapsed < OLAF_NOSE_RELEASE + 0.14) return 'sneeze';
+      return elapsed < 0.92 ? 'surprise' : 'happy';
+    }
+    if (o.hugT > 0) return 'hug';
+    if (o.headPopT > 1.06 || pet.held || pet.carried || pet.surprise > 0.2) return 'surprise';
+    if (o.headPopT > 0 || o.danceT > 0 || o.spinT > 0 || o.blizzardT > 0) return 'laugh';
+    if (o.summerT > 0) return 'summer';
+    if (o.winkT > 0) return 'wink';
+    if (o.tossT > 0 || pet.zapCharge > 0) return 'focused';
+    if (pet.screenTint === 'error' && pet.screenT > 0) return 'encouraging';
+    if (pet.yawn > 0) return 'yawn';
+    if (pet.chew > 0) return 'chew';
+    if (pet.happy > 0 || o.hugReach > 0.4) return 'happy';
+    if (pet.working || pet.deploying) return 'focused';
+    if (state.energy < 25) return 'sleepy';
+    if (state.joy < 25 || state.full < 20) return 'hopeful';
+    if (o.lastCursorValid && Math.abs(o.lookX) + Math.abs(o.lookY) > 0.45) return 'curious';
+    return 'smile';
+  }
+
+  function olafIdleExpression(base, dt) {
+    const o = olafState;
+    const resting = base === 'smile' || base === 'hopeful' || base === 'sleepy';
+    if (reduceMotion || !resting || !bubble.hidden || o.lastCursorValid || pet.pressing || pet.wave > 0
+      || pet.thrown || pet.zap > 0 || pet.zapAim) {
+      o.idleFace = null;
+      o.idleT = Math.max(1.8, o.idleT);
+      return base;
+    }
+
+    o.idleT -= dt;
+    if (o.idleT <= 0) {
+      if (o.idleFace) {
+        o.idleFace = null;
+        o.idleT = rand(2.6, 5.6);
+      } else if (o.blinking <= 0) {
+        // Use every smile once before refilling, and avoid a repeat on the first draw.
+        if (!o.idleBag.length) o.idleBag.push(...OLAF_IDLE_FACES);
+        let index = Math.floor(Math.random() * o.idleBag.length);
+        if (o.idleBag[index] === o.lastIdleFace) index = (index + 1) % o.idleBag.length;
+        o.idleFace = o.idleBag.splice(index, 1)[0];
+        o.lastIdleFace = o.idleFace;
+        o.idleT = o.idleFace.duration;
+        o.blinkT = Math.max(o.blinkT, o.idleT + 0.35);
+      }
+    }
+    return o.idleFace ? o.idleFace.name : base;
+  }
+
+  function updateOlafFace(dt) {
+    const o = olafState;
+    const name = olafIdleExpression(olafExpression(), dt);
+    const tilt = o.idleFace ? o.idleFace.tilt : 0;
+    o.idleTilt = lerp(o.idleTilt, tilt, 1 - Math.exp(-7 * dt));
+    const target = OLAF_FACES[name];
+    const face = o.face;
+    const ease = reduceMotion ? 1 : 1 - Math.exp(-18 * dt);
+    // Speech changes the jaw independently, without switching the eyes and brows
+    // back to idle on every syllable. Two beats give alternate syllables different weights.
+    let gap = target.gap;
+    if (!reduceMotion && name === 'laugh') gap += 0.035 * Math.sin(pet.t * 16);
+    else if (!reduceMotion && name === 'chew') gap += 0.018 * Math.sin(pet.chew * 32);
+    else if (!reduceMotion && !bubble.hidden && (name === 'smile' || name === 'happy' || name === 'curious' || name === 'focused')) {
+      gap = Math.max(0, 0.122 + 0.112 * Math.sin(pet.t * 16) + 0.045 * Math.sin(pet.t * 9));
+    }
+    for (const key of OLAF_FACE_KEYS) {
+      face[key] = lerp(face[key], key === 'gap' ? gap : target[key], ease);
+    }
+    o.expression = name;
+  }
+
+  function updateOlaf(dt) {
+    const r = petR();
+    const s = getOlafSettings();
+    const speedMult = clamp(s.speed || 1, 0.45, 2.0);
+    const animMult = clamp(s.animIntensity || 1, 0.5, 2.0);
+
+    // Always ensure Olaf boots into a nice mid-screen hover on desktop stage
+    if (!olafState.init) {
+      olafState.init = true;
+      olafState.tx = pet.x || W * 0.5;
+      olafState.ty = pet.y || H * 0.62;
+    }
+
+    // Cool down mouse timers
+    if (olafState.tickleCd > 0) olafState.tickleCd -= dt;
+    if (olafState.swipeCd > 0) olafState.swipeCd -= dt;
+    if (olafState.tossT > 0) olafState.tossT = Math.max(0, olafState.tossT - dt);
+    if (olafState.spinT > 0) olafState.spinT = Math.max(0, olafState.spinT - dt);
+    if (olafState.danceT > 0) olafState.danceT = Math.max(0, olafState.danceT - dt);
+    if (olafState.summerT > 0) olafState.summerT = Math.max(0, olafState.summerT - dt);
+    if (olafState.hugT > 0) olafState.hugT = Math.max(0, olafState.hugT - dt);
+    if (olafState.winkT > 0) olafState.winkT = Math.max(0, olafState.winkT - dt);
+
+    // Live cursor tracking & warm-hug proximity + tickle/swipe mouse interaction
+    const activeCur = pointer.over && (pet.t - pointer.lastT < 3.5);
+    const curVx = olafState.lastCursorValid ? (pointer.x - olafState.lastCursorX) / Math.max(0.008, dt) : 0;
+    const curVy = olafState.lastCursorValid ? (pointer.y - olafState.lastCursorY) / Math.max(0.008, dt) : 0;
+    const curSpeed = Math.hypot(curVx, curVy);
+
+    if (activeCur && !state.asleep) {
+      const pose = olafPose(r);
+      const eyes = pose.point(pose.turn, OLAF_HEAD.eyeY + pose.lift);
+      const dxCur = pointer.x - eyes.x;
+      const dyCur = pointer.y - eyes.y;
+      const distCur = Math.hypot(dxCur, dyCur);
+      olafState.lastCursorX = pointer.x;
+      olafState.lastCursorY = pointer.y;
+      olafState.lastCursorValid = true;
+      const lookK = Math.min(1, dt * 11);
+      olafState.lookX = lerp(olafState.lookX, clamp(dxCur / (r * 3.5), -1, 1), lookK);
+      olafState.lookY = lerp(olafState.lookY, clamp(dyCur / (r * 3.5), -1, 1), lookK);
+      if (Math.abs(dxCur) > r * 0.55 && !pet.held && !pet.carried && !pet.zapAim) {
+        pet.facing = dxCur >= 0 ? 1 : -1;
+      }
+      // Reach out joyfully for a warm hug when the cursor hangs nearby!
+      const nearHug = distCur < r * 3.8 && distCur > r * 0.35;
+      const hugTarget = (olafState.hugT > 0 || nearHug) ? 1 : 0;
+      olafState.hugReach = lerp(olafState.hugReach, hugTarget, Math.min(1, dt * 7));
+
+      // Gentle cursor swipe spins Olaf into a snowy giggle!
+      if (distCur < r * 1.45 && curSpeed > 950 && olafState.swipeCd <= 0 && !pet.held && !pet.pressing) {
+        olafState.swipeCd = 2.6;
+        olafState.spinT = 0.72;
+        spawnOlafSprinkle(pet.x, pet.y - r * 1.3, 18, { spread: r * 0.85, vx: clamp(curVx * 0.14, -140, 140), vy: -65, force: true });
+        audio.olafGiggle();
+        say(pick(["Wheee! Snow tornado!", "Whoa, tickle-breeze!", "Do that again!"]), 1800);
+      } else if (distCur < r * 1.05 && curSpeed > 110 && olafState.tickleCd <= 0 && !pet.held && !pet.pressing) {
+        olafState.tickleCd = 4.2;
+        olafState.winkT = 0.45;
+        pet.sq = -0.045;
+        spawnOlafSprinkle(pet.x, pet.y - r * 1.5, 6, { spread: r * 0.5, vy: -35, kind: 'star' });
+        if (Math.random() < 0.45) {
+          audio.olafGiggle();
+          say(pick(["Hehe, that tickles my twigs!", "Ooh, warm fingers!", "Careful, I'm made of giggles!"]), 1800);
+        }
+      }
+    } else {
+      olafState.lastCursorValid = false;
+      const glance = olafState.idleFace?.name === 'curious' && !state.asleep;
+      olafState.lookX = lerp(olafState.lookX, glance ? 0.78 : 0, Math.min(1, dt * 5));
+      olafState.lookY = lerp(olafState.lookY, glance ? -0.62 : 0, Math.min(1, dt * 5));
+      olafState.hugReach = lerp(olafState.hugReach, olafState.hugT > 0 ? 1 : 0, Math.min(1, dt * 5));
+    }
+
+    // Autonomous full-desktop flight (just like Shenron, but bouncy, joyful & snow-sprinkling!)
+    if (DESKTOP && W >= 600 && !pet.held && !pet.carried && !state.asleep) {
+      const marginX = Math.max(82, petHalfWidth() + 20);
+      const minY = Math.min(H - 36, Math.max(0, r * 3.6 + 28));
+      const maxY = Math.max(minY, H - 36);
+      olafState.nextRoam -= dt;
+
+      if (olafState.blizzardT > 0) {
+        // Hold steady and sprinkle furiously during Blizzard!
+        olafState.vx *= Math.pow(0.1, dt);
+        olafState.vy *= Math.pow(0.1, dt);
+      } else if (pet.zapAim) {
+        const target = resolveOlafTargetBug();
+        if (target) {
+          pet.facing = target.x >= pet.x ? 1 : -1;
+          olafState.tx = clamp(target.x - pet.facing * r * 3.2, marginX, Math.max(marginX, W - marginX));
+          olafState.ty = clamp(target.y - r * 0.2, minY, maxY);
+        }
+      } else if (olafState.nextRoam <= 0) {
+        // One short drift now and then. Crossing the screen every few seconds was distracting, and
+        // flying costs twice the frames of hovering.
+        olafState.nextRoam = rand(60, 120) / clamp(speedMult, 0.7, 1.6);
+        if (activeCur && Math.random() < 0.42) {
+          // Cheerfully drift over near your cursor to say hi / offer a warm hug!
+          olafState.tx = clamp(pointer.x + rand(-130, 130), marginX, W - marginX);
+          olafState.ty = clamp(pointer.y + rand(40, 110), minY, maxY);
+        } else {
+          olafState.tx = clamp(pet.x + rand(-260, 260), marginX, Math.max(marginX, W - marginX));
+          olafState.ty = clamp(pet.y + rand(-90, 90), minY, maxY);
+        }
+      }
+
+      const dx = olafState.tx - pet.x;
+      const dy = olafState.ty - pet.y;
+      const dist = Math.hypot(dx, dy);
+      const maxSpeed = (olafState.hugT > 0 ? 250 : 125) * speedMult;
+      const desiredVx = dist > 10 ? (dx / dist) * Math.min(maxSpeed, dist * 1.45) : 0;
+      const desiredVy = dist > 10 ? (dy / dist) * Math.min(maxSpeed * 0.85, dist * 1.35) : 0;
+      const accel = Math.min(1, dt * (olafState.hugT > 0 ? 5.2 : 2.8));
+      olafState.vx = lerp(olafState.vx, desiredVx, accel);
+      olafState.vy = lerp(olafState.vy, desiredVy, accel);
+      pet.x = clamp(pet.x + olafState.vx * dt, marginX, W - marginX);
+      pet.y = clamp(pet.y + olafState.vy * dt, minY, maxY);
+      if (Math.abs(olafState.vx) > 22 && !activeCur && !pet.zapAim) {
+        pet.facing = olafState.vx >= 0 ? 1 : -1;
+      }
+      pet.ax = pet.x; pet.fx = pet.x; pet.fy = pet.y;
+    } else if (pet.held || pet.carried) {
+      olafState.vx = pet.vx || pet.dragVx || 0;
+      olafState.vy = pet.vy || pet.dragVy || 0;
+      olafState.tx = pet.x;
+      olafState.ty = pet.y;
+    } else {
+      olafState.vx = pet.vx || 0;
+      olafState.vy = pet.vy || 0;
+    }
+
+    // Smooth flight banking & secondary spring physics (twig hair, Santa hat pom-pom, Nordic scarf!)
+    const targetBank = clamp((olafState.vx / 260) * 0.16, -0.22, 0.22);
+    const targetPitch = clamp((olafState.vy / 260) * 0.08, -0.1, 0.1);
+    olafState.bank = lerp(olafState.bank, targetBank, Math.min(1, dt * 6));
+    olafState.pitch = lerp(olafState.pitch, targetPitch, Math.min(1, dt * 6));
+
+    const springStep = (angle, vel, target, k, damp) => {
+      const f = (target - angle) * k - vel * damp;
+      const nv = vel + f * dt;
+      return [angle + nv * dt, nv];
+    };
+    const windImpulse = -clamp(olafState.vx / 240, -1.2, 1.2) * (0.42 + animMult * 0.15)
+      + Math.sin(pet.t * 2.4) * 0.08 * animMult;
+    [olafState.hairAngle, olafState.hairVel] = springStep(olafState.hairAngle, olafState.hairVel, windImpulse * 0.85, 85, 8.5);
+    [olafState.hatAngle, olafState.hatVel] = springStep(olafState.hatAngle, olafState.hatVel, windImpulse * 1.15 - pet.facing * 0.12, 62, 7.2);
+    [olafState.scarfAngle, olafState.scarfVel] = springStep(olafState.scarfAngle, olafState.scarfVel, windImpulse * 1.55 - pet.facing * 0.16, 48, 6.2);
+
+    // Signature Gag 1: Carrot-Nose Sneeze physics!
+    if (olafState.sneezeT > 0) {
+      olafState.sneezeT = Math.max(0, olafState.sneezeT - dt);
+      const elapsed = OLAF_SNEEZE_DURATION - olafState.sneezeT;
+      if (elapsed >= OLAF_NOSE_RELEASE && !olafState.noseDetached) {
+        olafState.noseDetached = true;
+        olafState.noseX = 0; olafState.noseY = 0;
+        olafState.noseVx = pet.facing * r * 5.2;
+        olafState.noseVy = -r * 2.1;
+        olafState.noseRot = 0;
+        olafState.noseRotV = pet.facing * 16;
+        pet.sq = 0.16;
+        // The release ends the windup and stretches the body in this same frame.
+        const launch = olafPose(r);
+        const nose = launch.point(launch.turn, OLAF_HEAD.noseY + launch.lift);
+        spawnOlafSprinkle(nose.x, nose.y, 20, {
+          spread: 12, vx: pet.facing * 150, vy: -50, size: 4.4, dur: 1.1, force: true,
+        });
+      }
+      if (olafState.noseDetached) {
+        if (elapsed < 0.88) {
+          olafState.noseVy += r * 7.5 * dt;
+          olafState.noseX += olafState.noseVx * dt;
+          olafState.noseY += olafState.noseVy * dt;
+          olafState.noseRot += olafState.noseRotV * dt;
+        } else {
+          // Elastic boomerang snap back onto Olaf's face!
+          const backK = Math.min(1, dt * 13);
+          olafState.noseX = lerp(olafState.noseX, 0, backK);
+          olafState.noseY = lerp(olafState.noseY, 0, backK);
+          olafState.noseRot = lerp(olafState.noseRot, 0, backK);
+        }
+      }
+      if (olafState.sneezeT <= 0) {
+        olafState.noseDetached = false;
+        olafState.noseX = 0; olafState.noseY = 0; olafState.noseRot = 0;
+        if (olafState.activeAction === 'sneeze') olafState.activeAction = 'idle';
+      }
+    }
+
+    // Signature Gag 2: Poppable Head bounce physics!
+    if (olafState.headPopT > 0 || Math.abs(olafState.headOffY) > 0.5) {
+      olafState.headPopT = Math.max(0, olafState.headPopT - dt);
+      const elapsed = 1.35 - olafState.headPopT;
+      if (olafState.headPopT > 0) {
+        olafState.headVelY += r * 14.5 * dt;
+        olafState.headOffY += olafState.headVelY * dt;
+        olafState.headRot = Math.sin(elapsed * 8.5) * 0.28 * clamp(olafState.headPopT, 0, 1);
+        if (olafState.headOffY > 0) {
+          olafState.headOffY = 0;
+          if (olafState.headVelY > r * 1.4) {
+            olafState.headVelY = -olafState.headVelY * 0.36;
+            pet.sq = -0.1;
+            spawnOlafSprinkle(pet.x, pet.y - r * 1.55, 8, { spread: r * 0.35, vy: -35, size: 3.5, dur: 0.7, force: true });
+          } else {
+            olafState.headVelY = 0;
+          }
+        }
+      } else {
+        olafState.headOffY = lerp(olafState.headOffY, 0, Math.min(1, dt * 16));
+        olafState.headRot = lerp(olafState.headRot, 0, Math.min(1, dt * 16));
+        if (Math.abs(olafState.headOffY) < 0.6) {
+          olafState.headOffY = 0; olafState.headRot = 0; olafState.headVelY = 0;
+          if (olafState.activeAction === 'headpop') olafState.activeAction = 'idle';
+        }
+      }
+    }
+
+    // Cancel in-flight gags cleanly when sleeping so Olaf rests peacefully (no throwing snow or popping heads asleep!)
+    if (state.asleep) {
+      olafState.hugT = 0; olafState.sneezeT = 0; olafState.headPopT = 0;
+      olafState.tossT = 0; olafState.winkT = 0; olafState.hugReach = 0;
+      olafState.summerT = 0; olafState.danceT = 0; olafState.spinT = 0;
+      olafState.blizzardT = 0; olafState.blizzardVolley = 0;
+      olafState.noseDetached = false; olafState.noseX = 0; olafState.noseY = 0; olafState.noseRot = 0;
+      olafState.headOffY = 0; olafState.headVelY = 0; olafState.headRot = 0;
+      olafState.activeAction = 'idle';
+    } else if (olafState.blizzardT > 0) {
+      olafState.blizzardT = Math.max(0, olafState.blizzardT - dt);
+      olafState.blizzardVolley -= dt;
+      if (olafState.blizzardVolley <= 0) {
+        olafState.blizzardVolley = 0.22 / clamp(s.attackFreq || 1, 0.5, 2.5);
+        const target = resolveOlafTargetBug();
+        const dir = target ? (target.x >= pet.x ? 1 : -1) : (Math.random() < 0.5 ? -1 : 1);
+        const maxX = Math.max(0, W - 30), minX = Math.min(30, maxX);
+        const maxY = Math.max(0, H - 24), minY = Math.min(60, maxY);
+        const tx = target ? target.x + rand(-24, 24) : clamp(pet.x + dir * rand(140, Math.min(380, W * 0.42)), minX, maxX);
+        const ty = target ? target.y + rand(-18, 18) : clamp(pet.y + rand(-80, 120), minY, maxY);
+        throwOlafSnowball(tx, ty, { isBoss: true, size: rand(0.18, 0.25), silent: Math.random() < 0.45 });
+      }
+      if (olafState.blizzardT <= 0 && olafState.activeAction === 'blizzard') olafState.activeAction = 'idle';
+    }
+
+    // Skip automatic blinks during a deliberate wink.
+    olafState.blinkT -= dt;
+    if (olafState.blinkT <= 0 && olafState.winkT <= 0) {
+      olafState.blinking = 0.14;
+      olafState.blinkT = rand(2.3, 5.2);
+    } else if (olafState.blinking > 0) {
+      olafState.blinking = Math.max(0, olafState.blinking - dt);
+    }
+    updateOlafFace(dt);
+
+    // Clear action label once timed animations finish
+    if (olafState.activeAction === 'hug' && olafState.hugT <= 0) olafState.activeAction = 'idle';
+    if (olafState.activeAction === 'summer' && olafState.summerT <= 0) olafState.activeAction = 'idle';
+    if (olafState.activeAction === 'dance' && olafState.danceT <= 0) olafState.activeAction = 'idle';
+    if (olafState.activeAction === 'sprinkle' && olafState.spinT <= 0) olafState.activeAction = 'idle';
+    if (olafState.activeAction === 'snowball' && olafState.tossT <= 0) olafState.activeAction = 'idle';
+
+    // Passive snow sprinkle trail while flying or under personal flurry cloud!
+    const movingSpeed = Math.hypot(olafState.vx, olafState.vy);
+    const sprinkleRate = getOlafSettings().sprinkleRate;
+    // A trail, so only while he travels: a flake every second would also keep him from ever idling.
+    if (sprinkleRate > 0.05 && !state.asleep && (movingSpeed >= 8 || olafFlurryOn())) {
+      const ratePerSec = (olafFlurryOn() ? 5.5 : 1.5) + clamp(movingSpeed / 30, 0, 14);
+      olafState.sprinkleAcc += ratePerSec * sprinkleRate * dt;
+      while (olafState.sprinkleAcc >= 1) {
+        olafState.sprinkleAcc -= 1;
+        const fromCloud = olafFlurryOn() && Math.random() < 0.58;
+        spawnOlafSprinkle(
+          pet.x + (fromCloud ? rand(-r * 0.48, r * 0.48) : rand(-r * 0.6, r * 0.6)),
+          pet.y - (fromCloud ? r * 2.95 : rand(r * 0.4, r * 1.8)),
+          1,
+          { spread: 4, vx: -olafState.vx * 0.08, vy: fromCloud ? rand(26, 48) : rand(8, 30), size: rand(2.2, 4.6), dur: rand(1.1, 2.2) }
+        );
+      }
+    }
+  }
+
+  // Helper: Pixar-style volumetric sculpted snowball with warm-sunlit → cool-glacier-blue shading,
+  // Fresnel cyan rim light, subtle twinkling crystalline grain, and soft outline.
+  function drawVolumetricSnowball(cx, cy, rx, ry, grainList, opts = {}) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (opts.tilt) ctx.rotate(opts.tilt);
+
+    ctx.beginPath();
+    if (opts.head) {
+      // Full face. Keep the crown and chin centered as the cheeks widen on a laugh.
+      const jaw = olafState.face.gap * (1 - olafState.face.round);
+      const cheek = rx * (1 + jaw * 0.09);
+      const chin = rx * (0.49 + jaw * 0.22);
+      ctx.moveTo(0, -ry);
+      ctx.bezierCurveTo(rx * 0.68, -ry, rx * 0.68, -ry * 0.63, rx * 0.86, -ry * 0.48);
+      ctx.bezierCurveTo(cheek * 1.12, -ry * 0.27, cheek * 1.01, ry * 0.31, chin, ry * 0.88);
+      ctx.bezierCurveTo(chin * 0.76, ry * 1.04, -chin * 0.76, ry * 1.04, -chin, ry * 0.88);
+      ctx.bezierCurveTo(-cheek * 1.01, ry * 0.31, -cheek * 1.12, -ry * 0.27, -rx * 0.86, -ry * 0.48);
+      ctx.bezierCurveTo(-rx * 0.68, -ry * 0.63, -rx * 0.68, -ry, 0, -ry);
+    } else {
+      ctx.moveTo(0, -ry);
+      ctx.bezierCurveTo(rx * 0.85, -ry, rx * 1.06, -ry * 0.28, rx * 0.98, ry * 0.34);
+      ctx.bezierCurveTo(rx * 0.92, ry * 0.88, rx * 0.52, ry * 1.02, 0, ry);
+      ctx.bezierCurveTo(-rx * 0.52, ry * 1.02, -rx * 0.92, ry * 0.88, -rx * 0.98, ry * 0.34);
+      ctx.bezierCurveTo(-rx * 1.06, -ry * 0.28, -rx * 0.85, -ry, 0, -ry);
+    }
+    ctx.closePath();
+
+    // Cool reflected light on the snow below the sunlit crown.
+    const lx = rx * (opts.head ? 0.08 : 0.18);
+    const ly = -ry * 0.40;
+    const g = ctx.createRadialGradient(lx, ly, rx * 0.08, 0, ry * 0.06, Math.max(rx, ry) * 1.18);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.37, '#f5f9ff');
+    g.addColorStop(0.64, '#dde8fa');
+    g.addColorStop(0.83, '#bbcee9');
+    g.addColorStop(1, '#91b7db');
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // Canvas save/restore does not preserve the current path. Outline it before
+    // the grain and reflected light replace the path inside the clip.
+    ctx.strokeStyle = 'rgba(105, 145, 184, 0.49)';
+    ctx.lineWidth = Math.max(0.75, rx * 0.026);
+    ctx.stroke();
+
+    // Clip interior for AO shadow, crystalline snow grain, and Fresnel rim bounce
+    ctx.save();
+    ctx.clip();
+
+    if (opts.aoTop) {
+      const ao = ctx.createRadialGradient(0, -ry * 0.95, rx * 0.08, 0, -ry * 0.72, rx * 0.95);
+      ao.addColorStop(0, 'rgba(72, 128, 178, 0.34)');
+      ao.addColorStop(1, 'rgba(72, 128, 178, 0)');
+      ctx.fillStyle = ao;
+      ctx.fillRect(-rx * 1.2, -ry * 1.2, rx * 2.4, ry * 2.4);
+    }
+
+    // Follow the actual contour of the snow, including the tapered chin.
+    ctx.strokeStyle = 'rgba(225, 249, 255, 0.45)';
+    ctx.lineWidth = rx * 0.075;
+    ctx.stroke();
+    if (opts.head) {
+      const shade = ctx.createLinearGradient(-rx * 0.66, ry * 0.26, rx * 0.64, -ry * 0.16);
+      shade.addColorStop(0, 'rgba(93, 107, 131, 0.46)');
+      shade.addColorStop(1, 'rgba(108, 125, 175, 0)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(-rx * 1.1, -ry, rx * 2.4, ry * 2.1);
+    }
+
+    // Subtle twinkling frost grain specks
+    for (let i = 0; i < grainList.length; i++) {
+      const sp = grainList[i];
+      const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(pet.t * 2.1 + sp.ph));
+      ctx.fillStyle = sp.bright
+        ? `rgba(255,255,255,${(0.55 * twinkle).toFixed(2)})`
+        : `rgba(120,175,215,${(0.24 * twinkle).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sp.x * rx, sp.y * ry, sp.sz * rx * 0.48, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawOlafCoal(x, y, rad, rot = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    // Soft snow dimple AO beneath rocky coal lump
+    ctx.fillStyle = 'rgba(84, 134, 178, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, rad * 0.22, rad * 1.15, rad * 1.02, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Irregular matte rocky charcoal lump (authentic Olaf coal button!)
+    ctx.beginPath();
+    ctx.moveTo(-rad * 0.15, -rad * 0.98);
+    ctx.lineTo(rad * 0.62, -rad * 0.80);
+    ctx.lineTo(rad * 1.02, -rad * 0.14);
+    ctx.lineTo(rad * 0.82, rad * 0.66);
+    ctx.lineTo(rad * 0.12, rad * 0.98);
+    ctx.lineTo(-rad * 0.74, rad * 0.76);
+    ctx.lineTo(-rad * 1.04, rad * 0.04);
+    ctx.lineTo(-rad * 0.76, -rad * 0.74);
+    ctx.closePath();
+    const g = ctx.createRadialGradient(-rad * 0.28, -rad * 0.34, rad * 0.06, 0, 0, rad * 1.2);
+    g.addColorStop(0, '#49505c');
+    g.addColorStop(0.45, '#252932');
+    g.addColorStop(0.85, '#15181f');
+    g.addColorStop(1, '#0d0f14');
+    ctx.fillStyle = g;
+    ctx.fill();
+    // Subtle matte bevel facet (not a shiny marble!)
+    ctx.fillStyle = 'rgba(180, 200, 220, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(-rad * 0.62, -rad * 0.64);
+    ctx.lineTo(rad * 0.38, -rad * 0.68);
+    ctx.lineTo(rad * 0.08, -rad * 0.14);
+    ctx.lineTo(-rad * 0.56, -rad * 0.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawOlafTwigArm(r, side, shoulderAngle, elbowAngle, wave) {
+    ctx.save();
+    ctx.translate(side * r * 0.245, -r * 1.045);
+    // Snow socket puff where twig enters tiny chest snowball
+    ctx.fillStyle = 'rgba(130, 178, 214, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(-side * r * 0.01, r * 0.01, r * 0.046, r * 0.045, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(shoulderAngle);
+    const upperLen = r * 0.39;
+    const foreLen = r * 0.35;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Upper slender crooked bark branch
+    const barkGrad = ctx.createLinearGradient(0, -r * 0.04, 0, r * 0.04);
+    barkGrad.addColorStop(0, '#8d5b34');
+    barkGrad.addColorStop(0.55, '#59341b');
+    barkGrad.addColorStop(1, '#361e0f');
+    ctx.strokeStyle = barkGrad;
+    ctx.lineWidth = Math.max(2.4, r * 0.052);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(side * upperLen * 0.5, -r * 0.04, side * upperLen, 0);
+    ctx.stroke();
+    // Bark highlight ridge
+    ctx.strokeStyle = 'rgba(205, 152, 102, 0.48)';
+    ctx.lineWidth = Math.max(1, r * 0.018);
+    ctx.beginPath();
+    ctx.moveTo(side * r * 0.04, -r * 0.018);
+    ctx.quadraticCurveTo(side * upperLen * 0.5, -r * 0.055, side * upperLen * 0.94, -r * 0.018);
+    ctx.stroke();
+
+    // Forearm hinge
+    ctx.translate(side * upperLen, 0);
+    ctx.rotate(elbowAngle + wave);
+    ctx.strokeStyle = barkGrad;
+    ctx.lineWidth = Math.max(2.4, r * 0.052);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(side * foreLen * 0.52, r * 0.025, side * foreLen, -r * 0.02);
+    ctx.stroke();
+
+    // 4 cute splayed twig fingers
+    ctx.translate(side * foreLen, -r * 0.02);
+    const fingers = [
+      { a: side * -0.82, len: r * 0.145, w: 0.030 },
+      { a: side * -0.28, len: r * 0.185, w: 0.032 },
+      { a: side * 0.18, len: r * 0.165, w: 0.030 },
+      { a: side * 0.65, len: r * 0.125, w: 0.026 },
+    ];
+    for (const fg of fingers) {
+      ctx.save();
+      ctx.rotate(fg.a);
+      ctx.strokeStyle = '#4e2d17';
+      ctx.lineWidth = Math.max(1.6, r * fg.w);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(side * fg.len, 0);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(205, 152, 102, 0.35)';
+      ctx.lineWidth = Math.max(0.8, r * fg.w * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(side * fg.len * 0.1, -r * 0.008);
+      ctx.lineTo(side * fg.len * 0.85, -r * 0.008);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // A centered pair of eyes tracks the cursor. Facing sets the carrot's direction.
+  function drawOlafFace(r, facing, pose) {
+    const o = olafState;
+    const face = o.face;
+    ctx.save();
+    ctx.translate(pose.turn * r, pose.lift * r);
+    ctx.scale(facing * r, r);
+    const light = facing;
+    drawOlafCheeks(face);
+    drawOlafMouth(face, r, light);
+    const blink = o.blinking > 0 ? Math.sin(Math.PI * o.blinking / 0.14) : 0;
+    for (const side of [-1, 1]) {
+      const x = side * 0.112;
+      const y = OLAF_HEAD.eyeY;
+      const wink = side > 0 && o.expression === 'wink';
+      const open = wink || state.asleep ? 0 : face.eyes * (1 - blink);
+      drawOlafEye(x, y, side, open, facing);
+      drawOlafBrow(x, y, side, face, light);
+    }
+    if (o.summerT > 0) drawOlafShades();
+    ctx.translate(facing * o.noseX / r, OLAF_HEAD.noseY + o.noseY / r);
+    ctx.rotate(facing * o.noseRot + 0.45 - 0.55 * face.gap);
+    drawOlafCarrotNose(0.283 + facing * o.lookX * 0.026);
+    ctx.restore();
+  }
+
+  function drawOlafEye(x, y, side, open, facing) {
+    const rx = 0.106;
+    const o = olafState;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineCap = 'round';
+    if (open < 0.22 || (o.expression === 'laugh' && open < 0.50)) {
+      const curve = state.asleep || o.expression === 'yawn' ? 0.063 : -0.079;
+      ctx.strokeStyle = '#313249';
+      ctx.lineWidth = 0.031;
+      ctx.beginPath();
+      ctx.moveTo(-rx * 0.82, 0.009);
+      ctx.quadraticCurveTo(0, curve, rx * 0.82, 0.009);
+      ctx.stroke();
+    } else {
+      const ry = 0.108 * open;
+      olafShade(0, 0, rx * 1.38, ry * 1.38, '#273d66', 0.69, 0.59);
+      const white = ctx.createRadialGradient(0.022, -0.017, 0.022, 0, 0, rx * 1.15);
+      white.addColorStop(0, '#ffffff');
+      white.addColorStop(0.64, '#f9fbff');
+      white.addColorStop(1, '#bbd3e9');
+      ctx.fillStyle = white;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, side * 0.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      drawOlafPupil(facing, side, rx, ry);
+      ctx.restore();
+      ctx.strokeStyle = '#22283b';
+      ctx.lineWidth = 0.017;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, side * 0.04, Math.PI * 1.02, Math.PI * 1.98);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawOlafPupil(facing, side, rx, ry) {
+    const o = olafState;
+    const x = (facing * o.lookX * 0.33 - side * 0.08) * rx;
+    const y = (0.025 + o.lookY * 0.31) * ry - Math.max(0, 0.085 - ry) * 0.88;
+    // Let the lids cover the iris as the eyes close.
+    const radius = o.expression === 'surprise' ? 0.043 : 0.052;
+    const iris = ctx.createLinearGradient(x, y - radius, x, y + radius);
+    iris.addColorStop(0, '#151119');
+    iris.addColorStop(0.58, '#090912');
+    iris.addColorStop(1, '#45271f');
+    ctx.fillStyle = iris;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x + facing * radius * 0.37, y - radius * 0.46, radius * 0.19, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawOlafBrow(x, y, side, face, light) {
+    ctx.save();
+    const raised = face.brow - side * (olafState.expression === 'curious' ? 0.019 : 0);
+    ctx.translate(x + side * 0.004, y - 0.183 - raised);
+    ctx.scale(side, 1);
+    ctx.rotate(face.slope);
+    olafShade(0, 0.032, 0.112, 0.038, '#475d7f', 0.23);
+    const wood = ctx.createLinearGradient(light * side * 0.05, -0.024, 0, 0.032);
+    wood.addColorStop(0, '#66402e');
+    wood.addColorStop(0.5, '#45281d');
+    wood.addColorStop(1, '#291a16');
+    ctx.fillStyle = wood;
+    ctx.beginPath();
+    ctx.moveTo(-0.096, -0.015);
+    ctx.bezierCurveTo(-0.015, -0.021, 0.060, -0.031, 0.116, 0.048);
+    ctx.quadraticCurveTo(0.128, 0.068, 0.103, 0.052);
+    ctx.bezierCurveTo(0.049, 0.004, 0.006, 0.010, -0.090, 0.019);
+    ctx.quadraticCurveTo(-0.10, 0.019, -0.096, -0.015);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawOlafShades() {
+    ctx.save();
+    ctx.translate(0, OLAF_HEAD.eyeY);
+    ctx.lineWidth = 0.022;
+    ctx.strokeStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(-0.03, -0.01);
+    ctx.lineTo(0.03, -0.01);
+    ctx.stroke();
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = 'rgba(18, 28, 42, 0.94)';
+      ctx.strokeStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.ellipse(side * 0.126, 0, 0.119, 0.113, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      ctx.moveTo(side * 0.126 - 0.055, -0.045);
+      ctx.lineTo(side * 0.126 - 0.01, 0.015);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function olafShade(x, y, rx, ry, color, opacity, start = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(rx, ry);
+    const shade = ctx.createRadialGradient(0, 0, start, 0, 0, 1);
+    shade.addColorStop(0, color);
+    shade.addColorStop(1, color + '00');
+    ctx.globalAlpha *= opacity;
+    ctx.fillStyle = shade;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+
+  function drawOlafCheeks(face) {
+    const { width, lift, skew, round } = face;
+    olafShade(0, 0.17, 0.34, 0.19, '#63708a', 0.34, 0.15);
+    for (const side of [-1, 1]) {
+      const corner = 0.124 - lift + side * skew;
+      olafShade(side * width, corner, 0.092, 0.093, '#647793', 0.36 * (1 - round));
+      olafShade(side * 0.193, corner - 0.056, 0.16, 0.12, '#ffffff', 0.91);
+    }
+    olafShade(0, 0.015, 0.33, 0.13, '#ffffff', 0.94, 0.38);
+  }
+
+  function drawOlafMouth(face, r, light) {
+    const { width, gap, lift, skew, round } = face;
+    const left = -width, right = width;
+    const y1 = -lift - skew + round * gap * 0.5;
+    const y2 = -lift + skew + round * gap * 0.5;
+    ctx.save();
+    ctx.translate(0, 0.124 - 0.06 * round - gap * (1 - round) * 0.21);
+    const lip = new Path2D();
+    lip.moveTo(left, y1);
+    const curve = lerp(lift * 0.34, -gap * 0.17, round);
+    const span = width * lerp(0.81, 1, round);
+    lip.bezierCurveTo(-span, curve, span, curve, right, y2);
+
+    ctx.lineCap = 'round';
+    for (const thickness of [0.069, 0.038]) {
+      ctx.lineWidth = thickness;
+      ctx.strokeStyle = 'rgba(58, 71, 88, 0.09)';
+      ctx.stroke(lip);
+    }
+    if (gap > 0.018) {
+      const mouth = new Path2D(lip);
+      mouth.bezierCurveTo(right, gap * 0.69, right * 0.55, gap, 0, gap);
+      mouth.bezierCurveTo(left * 0.55, gap, left, gap * 0.69, left, y1);
+      mouth.closePath();
+      const depth = ctx.createLinearGradient(0, -0.032, 0, gap);
+      depth.addColorStop(0, '#162741');
+      depth.addColorStop(1, '#3b527c');
+      ctx.fillStyle = depth;
+      ctx.fill(mouth);
+    }
+
+    // Only the upper lip hides enamel. The tooth projects over the chin even
+    // when the jaw is closed, so it never shrinks with the speech waveform.
+    const belowLip = new Path2D(lip);
+    belowLip.lineTo(right, 0.43);
+    belowLip.lineTo(left, 0.43);
+    belowLip.closePath();
+    ctx.save();
+    ctx.clip(belowLip);
+    drawOlafTooth(round, light);
+    ctx.restore();
+
+    ctx.lineWidth = Math.max(0.010, 0.45 / r);
+    ctx.strokeStyle = 'rgba(56, 76, 100, 0.44)';
+    ctx.stroke(lip);
+    ctx.restore();
+  }
+
+  function drawOlafTooth(round, light) {
+    ctx.translate(0, -0.006);
+    ctx.scale(1 - 0.52 * round, 1 - 0.48 * round);
+    olafShade(-0.014, 0.116, 0.206, 0.11, '#526279', 0.52, 0.21);
+    const enamel = ctx.createLinearGradient(light * 0.01, -0.006, 0, 0.148);
+    enamel.addColorStop(0, '#a4b3c6');
+    enamel.addColorStop(0.44, '#f0f4fc');
+    enamel.addColorStop(0.73, '#ffffff');
+    enamel.addColorStop(1, '#e2ebf4');
+    ctx.fillStyle = enamel;
+    ctx.beginPath();
+    ctx.moveTo(-0.15, -0.10);
+    ctx.bezierCurveTo(-0.151, 0.118, -0.15, 0.146, -0.05, 0.148);
+    ctx.bezierCurveTo(0.135, 0.158, 0.137, 0.156, 0.151, -0.06);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(90, 110, 138, 0.48)';
+    ctx.lineWidth = 0.008;
+    ctx.stroke();
+  }
+
+  function drawOlafCarrotNose(length) {
+    if (!olafState.noseDetached) {
+      olafShade(0.079, 0.096, 0.19, 0.075, '#476398', 0.41, 0.12);
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(-0.044, 0.048);
+    ctx.bezierCurveTo(-0.095, -0.043, -0.012, -0.118, 0.090, -0.106);
+    ctx.bezierCurveTo(length * 0.69, -0.096, length * 0.78, -0.044, length * 0.94, -0.033);
+    ctx.quadraticCurveTo(length * 1.075, -0.008, length * 0.98, 0.018);
+    ctx.bezierCurveTo(length * 0.68, 0.068, length * 0.48, 0.118, 0.068, 0.095);
+    ctx.quadraticCurveTo(-0.02, 0.082, -0.044, 0.048);
+    const carrot = ctx.createLinearGradient(0, -0.109, 0, 0.099);
+    carrot.addColorStop(0, '#ffab5d');
+    carrot.addColorStop(0.24, '#f98b30');
+    carrot.addColorStop(0.56, '#e76a19');
+    carrot.addColorStop(1, '#a23d10');
+    ctx.fillStyle = carrot;
+    ctx.fill();
+    ctx.clip();
+    const tip = ctx.createRadialGradient(length, -0.02, 0, length, -0.02, 0.10);
+    tip.addColorStop(0, 'rgba(255,192,91,0.62)');
+    tip.addColorStop(1, 'rgba(255,184,65,0)');
+    ctx.fillStyle = tip;
+    ctx.fillRect(0, -0.13, length * 1.1, 0.23);
+    ctx.lineWidth = 0.006;
+    for (const t of [0.15, 0.33, 0.67]) {
+      const x = length * t;
+      ctx.strokeStyle = 'rgba(133, 50, 13, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(x, -0.075);
+      ctx.quadraticCurveTo(x - 0.042, -0.047, x - 0.025, 0.063 - t * 0.058);
+      ctx.stroke();
+    }
+  }
+
+  function drawOlafSantaHat(r, facing) {
+    ctx.save();
+    // Keep the rolling brim above the eyebrows, even during a surprised look.
+    ctx.translate(0, -r * (OLAF_HEAD.ry - 0.036));
+    const bendDir = facing >= 0 ? -1 : 1;
+    ctx.scale(bendDir, 1);
+    const sway = Math.sin(olafState.hatAngle) * 0.14;
+    ctx.rotate(0.12 + sway * bendDir * 0.5);
+
+    const tipX = r * (0.58 + clamp(sway * bendDir, -0.09, 0.09));
+    const tipY = r * (-0.02 + Math.abs(sway) * 0.30);
+
+    // 1. Full plush dome + drooping floppy tail (zero self-intersection!)
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.28, r * 0.04);
+    ctx.bezierCurveTo(-r * 0.30, -r * 0.40, -r * 0.02, -r * 0.66, r * 0.24, -r * 0.50);
+    ctx.bezierCurveTo(r * 0.48, -r * 0.38, r * 0.56, -r * 0.18, tipX, tipY);
+    ctx.quadraticCurveTo(tipX - r * 0.09, tipY + r * 0.08, r * 0.38, -r * 0.12);
+    ctx.quadraticCurveTo(r * 0.32, -r * 0.03, r * 0.28, r * 0.04);
+    ctx.closePath();
+
+    const velvet = ctx.createLinearGradient(-r * 0.28, -r * 0.62, r * 0.58, r * 0.04);
+    velvet.addColorStop(0, '#ff5c6c');
+    velvet.addColorStop(0.32, '#e01e37');
+    velvet.addColorStop(0.74, '#a4161a');
+    velvet.addColorStop(1, '#660708');
+    ctx.fillStyle = velvet;
+    ctx.fill();
+
+    // Soft top-crown highlight so the velvet reads round & 3D
+    const crownGlow = ctx.createRadialGradient(-r * 0.05, -r * 0.38, r * 0.03, -r * 0.04, -r * 0.34, r * 0.34);
+    crownGlow.addColorStop(0, 'rgba(255, 196, 200, 0.42)');
+    crownGlow.addColorStop(1, 'rgba(255, 196, 200, 0)');
+    ctx.fillStyle = crownGlow;
+    ctx.fill();
+
+    // Subtle crease shadow where the floppy tail folds over
+    ctx.strokeStyle = 'rgba(92, 8, 16, 0.28)';
+    ctx.lineWidth = Math.max(1.2, r * 0.025);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.11, -r * 0.38);
+    ctx.quadraticCurveTo(r * 0.27, -r * 0.26, r * 0.38, -r * 0.12);
+    ctx.stroke();
+
+    // 2. Plush scalloped cloud-white fur cuff fitted snugly across Olaf's narrow crown
+    const puffs = 6;
+    for (let i = 0; i < puffs; i++) {
+      const t = i / (puffs - 1);
+      const px = lerp(-r * 0.28, r * 0.28, t);
+      const py = r * 0.01 + Math.sin(t * Math.PI) * -r * 0.04;
+      const pr = r * (0.082 + Math.sin(t * Math.PI) * 0.022);
+      const fg = ctx.createRadialGradient(px - pr * 0.25, py - pr * 0.3, pr * 0.08, px, py, pr * 1.15);
+      fg.addColorStop(0, '#ffffff');
+      fg.addColorStop(0.7, '#eff7fd');
+      fg.addColorStop(1, '#bdd6ea');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Spring-bouncing plush pom-pom anchored cleanly at the floppy tip
+    const pomR = r * 0.105;
+    const pg = ctx.createRadialGradient(tipX - pomR * 0.3, tipY - pomR * 0.3, pomR * 0.1, tipX, tipY, pomR * 1.15);
+    pg.addColorStop(0, '#ffffff');
+    pg.addColorStop(0.68, '#f0f7fd');
+    pg.addColorStop(1, '#b6d4ec');
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, pomR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(130, 174, 208, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawOlafScarf(r, facing) {
+    ctx.save();
+    ctx.translate(0, -r * 1.49);
+
+    // Physics-swaying hanging tails behind the knot
+    const side = facing >= 0 ? -1 : 1;
+    const sway = Math.sin(olafState.scarfAngle * 2.2) * r * 0.14 + olafState.scarfAngle * r * 0.22;
+    const tailSpecs = [
+      { ox: side * r * 0.22, len: r * 0.56, w: r * 0.135, ang: -side * 0.16 + sway / r * 0.7 },
+      { ox: side * r * 0.15, len: r * 0.42, w: r * 0.115, ang: -side * 0.04 + sway / r * 0.9 },
+    ];
+    for (const tail of tailSpecs) {
+      ctx.save();
+      ctx.translate(tail.ox, r * 0.02);
+      ctx.rotate(tail.ang);
+      const tg = ctx.createLinearGradient(-tail.w * 0.5, 0, tail.w * 0.5, tail.len);
+      tg.addColorStop(0, '#ef233c');
+      tg.addColorStop(0.55, '#c1121f');
+      tg.addColorStop(1, '#8c0d18');
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.roundRect(-tail.w * 0.5, 0, tail.w, tail.len, r * 0.035);
+      ctx.fill();
+      // Gold Nordic stripes
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(-tail.w * 0.48, tail.len * 0.28, tail.w * 0.96, r * 0.035);
+      ctx.fillRect(-tail.w * 0.48, tail.len * 0.68, tail.w * 0.96, r * 0.035);
+      // Cream fringes
+      ctx.strokeStyle = '#fff5d6';
+      ctx.lineWidth = Math.max(1.2, r * 0.022);
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * tail.w * 0.19, tail.len);
+        ctx.lineTo(i * tail.w * 0.21, tail.len + r * 0.07);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Wrap-around cozy knit band
+    const bg = ctx.createLinearGradient(0, -r * 0.08, 0, r * 0.13);
+    bg.addColorStop(0, '#ff4d61');
+    bg.addColorStop(0.5, '#d91e36');
+    bg.addColorStop(1, '#880d1e');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.02, r * 0.34, r * 0.10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Gold holiday stripe across band
+    ctx.strokeStyle = 'rgba(255, 214, 102, 0.85)';
+    ctx.lineWidth = Math.max(1.4, r * 0.026);
+    ctx.setLineDash([r * 0.06, r * 0.05]);
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.03, r * 0.31, r * 0.055, 0, 0.1, Math.PI - 0.1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Knot puff
+    ctx.fillStyle = '#c9182b';
+    ctx.beginPath();
+    ctx.arc(side * r * 0.19, r * 0.04, r * 0.072, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawOlafPersonalFlurry(r) {
+    if (!olafFlurryOn()) return;
+    const cy = -r * 3.36 + Math.sin(pet.t * 2.8) * r * 0.04;
+    const cx = Math.sin(pet.t * 1.4) * r * 0.07;
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Cute sculpted cloud puffs (no hazy background glow disc over dark desktops!)
+    const puffs = [
+      [-r * 0.24, r * 0.03, r * 0.155],
+      [-r * 0.10, -r * 0.07, r * 0.185],
+      [r * 0.12, -r * 0.05, r * 0.175],
+      [r * 0.25, r * 0.04, r * 0.145],
+      [0, r * 0.06, r * 0.165],
+    ];
+    for (const [px, py, pr] of puffs) {
+      const cg = ctx.createRadialGradient(px - pr * 0.25, py - pr * 0.35, pr * 0.08, px, py, pr * 1.2);
+      cg.addColorStop(0, '#ffffff');
+      cg.addColorStop(0.65, '#e8f6ff');
+      cg.addColorStop(1, '#9fd0ee');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Little falling snowflake dots beneath cloud
+    for (let i = 0; i < 4; i++) {
+      const fall = ((pet.t * 1.15 + i * 0.27) % 1);
+      const fx = Math.sin(i * 2.1 + pet.t * 2) * r * 0.22;
+      const fy = r * 0.14 + fall * r * 0.38;
+      ctx.fillStyle = `rgba(235, 250, 255, ${(1 - fall) * 0.85})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, Math.max(1.2, r * 0.03 * (1 - fall * 0.4)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawOlafSummerBubble(r, facing) {
+    if (olafState.summerT <= 0) return;
+    const alpha = clamp(olafState.summerT * 1.8, 0, 1);
+    const bob = Math.sin(pet.t * 3.5) * r * 0.04;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // Golden warm sunbeam glow behind Olaf
+    const sunGlow = ctx.createRadialGradient(0, -r * 1.5, r * 0.3, 0, -r * 1.5, r * 2.1);
+    sunGlow.addColorStop(0, 'rgba(255, 224, 102, 0.36)');
+    sunGlow.addColorStop(0.6, 'rgba(255, 190, 70, 0.12)');
+    sunGlow.addColorStop(1, 'rgba(255, 190, 70, 0)');
+    ctx.fillStyle = sunGlow;
+    ctx.beginPath();
+    ctx.arc(0, -r * 1.5, r * 2.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cute thought bubble with mini shining sun off to the side!
+    const bx = -facing * r * 0.92;
+    const by = -r * 2.55 + bob;
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath(); ctx.arc(bx + facing * r * 0.34, by + r * 0.36, r * 0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx + facing * r * 0.22, by + r * 0.24, r * 0.09, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx, by, r * 0.32, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 196, 61, 0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Mini smiling sun inside thought bubble
+    ctx.strokeStyle = '#ff9f1c';
+    ctx.lineWidth = Math.max(1.4, r * 0.032);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + pet.t * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(bx + Math.cos(a) * r * 0.15, by + Math.sin(a) * r * 0.15);
+      ctx.lineTo(bx + Math.cos(a) * r * 0.22, by + Math.sin(a) * r * 0.22);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.arc(bx, by, r * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawOlaf() {
+    const r = petR();
+    const f = pet.facing || 1;
+    const t = pet.t;
+    const pose = olafPose(r);
+
+    // Subtle ground contact shadow only in non-desktop compact pane (on full-screen desktop flight
+    // Olaf floats freely above arbitrary windows, so a shadow fixed at groundY cuts behind his belly!).
+    if (!(DESKTOP && W >= 600)) {
+      const heightAbove = Math.max(0, groundY - pet.y);
+      const shadowAlpha = clamp(0.24 - heightAbove / 320, 0, 0.24);
+      if (shadowAlpha > 0.02) {
+        ctx.save();
+        ctx.translate(pet.x, Math.min(H - 6, groundY + r * 0.04));
+        ctx.fillStyle = `rgba(38, 86, 130, ${shadowAlpha.toFixed(3)})`;
+        const sr = r * clamp(0.68 - heightAbove / 800, 0.35, 0.68);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, sr, r * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    ctx.save();
+    ctx.translate(pet.x, pet.y + pose.bob);
+    ctx.rotate(pose.angle);
+    ctx.scale(pose.sx, pose.sy);
+
+    // Warm summer sunbeam backdrop when dreaming of summer!
+    if (olafState.summerT > 0) drawOlafSummerBubble(r, f);
+
+    // Blizzard swirling aurora frost rings!
+    if (olafState.blizzardT > 0) {
+      ctx.save();
+      const bAlpha = clamp(olafState.blizzardT * 0.85, 0, 0.68);
+      for (let i = 0; i < 3; i++) {
+        ctx.strokeStyle = `rgba(175, 236, 255, ${(bAlpha * (1 - i * 0.22)).toFixed(2)})`;
+        ctx.lineWidth = Math.max(2, r * (0.08 - i * 0.015));
+        ctx.beginPath();
+        ctx.ellipse(0, -r * (0.65 + i * 0.58), r * (0.9 + i * 0.26), r * 0.22, Math.sin(t * 7 + i) * 0.18, t * 8 + i * 2, t * 8 + i * 2 + Math.PI * 1.45);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 1. Cute tiny stubby plump snow-feet tucked close underneath Olaf's wide bottom!
+    const footKick = (state.asleep ? 0 : Math.sin(t * 5.2) * (olafState.danceT > 0 ? 0.38 : 0.10))
+      + (pet.held || pet.carried ? Math.sin(t * 16) * 0.32 : 0);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * r * 0.19, -r * 0.10);
+      ctx.rotate(side * footKick);
+      drawVolumetricSnowball(0, 0, r * 0.145, r * 0.105, [], { tilt: side * 0.12 });
+      ctx.restore();
+    }
+
+    // 2. Chunky wide pear-shaped bottom snowball (hips/belly) + 2 matte irregular rocky coal lumps
+    drawVolumetricSnowball(0, -r * 0.50, r * 0.51, r * 0.42, OLAF_GRAIN_BELLY, { aoTop: true });
+    drawOlafCoal(0, -r * 0.34, r * 0.095, 0.25);
+    drawOlafCoal(0, -r * 0.59, r * 0.088, -0.35);
+
+    // 3. Compact small pinched middle snowball (chest!) + 1 matte irregular rocky coal lump
+    drawVolumetricSnowball(0, -r * 0.98, r * 0.31, r * 0.28, OLAF_GRAIN_CHEST, { aoTop: true });
+    drawOlafCoal(0, -r * 0.96, r * 0.081, 0.18);
+
+    // 4. Slender crooked Bark Twig Arms (wave, wide open upward warm hug, snowball wind-up, dance, dragged flail!)
+    const hug = olafState.hugReach;
+    const armWave = Math.sin(t * (olafState.danceT > 0 ? 11 : 3.2)) * (olafState.danceT > 0 ? 0.42 : 0.14);
+    const flail = (pet.held || pet.carried) ? Math.sin(t * 18) * 0.52 : 0;
+    const wave = !state.asleep && pet.wave > 0 ? Math.min(1, pet.wave * 4) : 0;
+    const greeting = 0.97 + (reduceMotion ? 0 : Math.sin(t * 9) * 0.14);
+    const leftBase = lerp(-1.10, greeting, f > 0 ? wave : 0);
+    const rightBase = lerp(1.10, -greeting, f < 0 ? wave : 0);
+    const leftShoulder = lerp(leftBase, 0.36, hug) + (olafState.danceT > 0 ? 0.32 + Math.sin(t * 5.5) * 0.34 : 0) + flail;
+    const rightShoulder = lerp(rightBase, -0.36, hug) + (olafState.danceT > 0 ? -0.32 + Math.cos(t * 5.5) * 0.34 : 0) - flail;
+    const tossKick = olafState.tossT > 0 ? Math.sin((olafState.tossT / 0.38) * Math.PI) * 0.92 : 0;
+    drawOlafTwigArm(r, -1, leftShoulder, lerp(-0.18, 0.32, hug), armWave + (olafState.tossDir < 0 ? tossKick : 0));
+    drawOlafTwigArm(r, 1, rightShoulder, lerp(0.18, -0.32, hug), -armWave - (olafState.tossDir > 0 ? tossKick : 0));
+
+    // 5. Optional plush Nordic Christmas Scarf (positioned snugly at Olaf's narrow neck crease!)
+    if (olafOutfitOn()) {
+      ctx.save();
+      ctx.translate(0, r * 0.25);
+      drawOlafScarf(r * 0.94, f);
+      ctx.restore();
+    }
+
+    // Head, hair, accessories and facial features move together during the pop.
+    ctx.save();
+    ctx.translate(0, pose.headY);
+    ctx.rotate(pose.headAngle);
+
+    // The three stems bend with the wind and share a root below the crown.
+    ctx.save();
+    ctx.translate(olafOutfitOn() ? f * r * 0.145 : 0, -r * (OLAF_HEAD.ry - (olafOutfitOn() ? 0.12 : 0.04)));
+    ctx.rotate(olafState.hairAngle + (olafOutfitOn() ? f * 0.55 : 0));
+    const hairTwigs = [
+      { a: -0.38, len: r * 0.32, curl: -0.072 },
+      { a: 0.01, len: r * 0.51, curl: -0.085 },
+      { a: 0.36, len: r * 0.39, curl: 0.058 },
+    ];
+    ctx.lineCap = 'round';
+    for (const ht of hairTwigs) {
+      ctx.save();
+      ctx.rotate(ht.a);
+      ctx.strokeStyle = '#4a2e1a';
+      ctx.lineWidth = Math.max(1.2, r * 0.022);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(0, -ht.len * 0.6, -r * ht.curl, -ht.len, r * ht.curl, -ht.len);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    drawVolumetricSnowball(0, 0, r * OLAF_HEAD.rx, r * OLAF_HEAD.ry, OLAF_GRAIN_HEAD, { head: true });
+    drawOlafFace(r, f, pose);
+
+    // Optional plush Christmas Santa Hat
+    if (olafOutfitOn()) drawOlafSantaHat(r, f);
+
+    ctx.restore(); // end head
+
+    ctx.restore();
+  }
+
+  let olafSoftFlakeSprite = null;
+  function olafSoftFlake() {
+    if (olafSoftFlakeSprite) return olafSoftFlakeSprite;
+    const size = 64, half = size / 2;
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = size;
+    const g = sprite.getContext('2d');
+    const glow = g.createRadialGradient(half, half, 0, half, half, half);
+    glow.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    glow.addColorStop(0.6, 'rgba(220, 244, 255, 0.55)');
+    glow.addColorStop(1, 'rgba(220, 244, 255, 0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, size, size);
+    olafSoftFlakeSprite = sprite;
+    return sprite;
+  }
+
+  function drawSixPointFlake(x, y, sz, rot, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(0.9, sz * 0.18);
+    ctx.lineCap = 'round';
+    // One path and one stroke for all six arms: a point is placed in the transform in force
+    // when it is added, so rotating between arms still builds the same shape.
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -sz);
+      ctx.moveTo(0, -sz * 0.58);
+      ctx.lineTo(-sz * 0.28, -sz * 0.80);
+      ctx.moveTo(0, -sz * 0.58);
+      ctx.lineTo(sz * 0.28, -sz * 0.80);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawOlafSnowOverlay() {
+    // 1. Melting snow splat decals
+    for (let i = 0; i < olafState.splats.length; i++) {
+      const sp = olafState.splats[i];
+      const a = clamp(1 - sp.life / sp.dur, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a * 0.85;
+      ctx.translate(sp.x, sp.y);
+      ctx.fillStyle = '#edf7ff';
+      for (let k = 0; k < 5; k++) {
+        const ang = (k / 5) * Math.PI * 2 + sp.seed;
+        const d = sp.r * (0.28 + (k % 2) * 0.25);
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * d, Math.sin(ang) * d * 0.72, sp.r * (0.26 + (k === 0 ? 0.22 : 0)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. Ambient desktop Christmas snowfall (3 parallax depth layers!)
+    for (let i = 0; i < olafState.snowflakes.length; i++) {
+      const f = olafState.snowflakes[i];
+      if (f.crystal) {
+        drawSixPointFlake(f.x, f.y, f.sz, f.rot, `rgba(232, 247, 255, ${f.alpha.toFixed(2)})`);
+      } else {
+        // Stamp a soft dot painted once, rather than building a gradient for every flake every frame.
+        ctx.globalAlpha = f.alpha;
+        ctx.drawImage(olafSoftFlake(), f.x - f.sz, f.y - f.sz, f.sz * 2, f.sz * 2);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // 3. Olaf's sparkling personal sprinkle trail flakes
+    for (let i = 0; i < olafState.sprinkles.length; i++) {
+      const p = olafState.sprinkles[i];
+      const a = clamp(1 - p.life / p.dur, 0, 1);
+      if (p.kind === 'star') {
+        drawSixPointFlake(p.x, p.y, p.sz, p.rot, `hsla(${p.hue}, 95%, 94%, ${(a * 0.92).toFixed(2)})`);
+      } else if (p.kind === 'spark') {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = `hsla(${p.hue}, 100%, 96%, ${(a * 0.95).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(0, -p.sz);
+        ctx.lineTo(p.sz * 0.28, -p.sz * 0.28);
+        ctx.lineTo(p.sz, 0);
+        ctx.lineTo(p.sz * 0.28, p.sz * 0.28);
+        ctx.lineTo(0, p.sz);
+        ctx.lineTo(-p.sz * 0.28, p.sz * 0.28);
+        ctx.lineTo(-p.sz, 0);
+        ctx.lineTo(-p.sz * 0.28, -p.sz * 0.28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = `rgba(245, 252, 255, ${(a * 0.78).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.sz * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 4. Arcing 3D snowballs with icy motion trails!
+    for (let i = 0; i < olafState.snowballs.length; i++) {
+      const b = olafState.snowballs[i];
+      if (b.trail.length > 1) {
+        for (let k = 0; k < b.trail.length; k++) {
+          const tp = b.trail[k];
+          const frac = (k + 1) / b.trail.length;
+          ctx.fillStyle = `rgba(218, 245, 255, ${(frac * 0.36).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(tp.x, tp.y, b.r * frac * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.rot);
+      const sg = ctx.createRadialGradient(-b.r * 0.32, -b.r * 0.32, b.r * 0.08, 0, 0, b.r * 1.1);
+      sg.addColorStop(0, '#ffffff');
+      sg.addColorStop(0.6, '#e1f2fc');
+      sg.addColorStop(1, '#9acae8');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(110, 168, 206, 0.65)';
+      ctx.lineWidth = Math.max(1, b.r * 0.09);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawOlafAttack(r, k, isBoss, style) {
+    // Olaf NEVER shoots a laser beam — only crisp arcing snowballs (and a multi-snowball flurry for bosses)!
+    const f = pet.facing || 1;
+    const ox = pet.x + f * r * 0.62;
+    const oy = pet.y - r * 1.18;
+    const tx = pet.zapX;
+    const ty = pet.zapY;
+    const dist = Math.hypot(tx - ox, ty - oy);
+    const barrage = isBoss || style === 'blizzard';
+    const count = barrage ? 4 : 1;
+    const baseArch = Math.min(72, Math.max(24, dist * 0.2));
+
+    ctx.save();
+    for (let i = 0; i < count; i++) {
+      const delay = i * 0.14;
+      const prog = clamp((1 - k - delay) / (1 - delay), 0, 1);
+      if (prog <= 0) continue;
+      const arch = baseArch + i * 16;
+      const sx = lerp(ox, tx, prog);
+      const sy = lerp(oy, ty, prog) - Math.sin(prog * Math.PI) * arch;
+      const br = r * (barrage ? Math.max(0.16, 0.22 - i * 0.015) : 0.21);
+
+      // Soft powdery frost trail
+      for (let s = 1; s <= 5; s++) {
+        const u = s / 5;
+        const tp = Math.max(0, prog - u * 0.14);
+        const px = lerp(ox, tx, tp);
+        const py = lerp(oy, ty, tp) - Math.sin(tp * Math.PI) * arch;
+        ctx.fillStyle = `rgba(225, 246, 255, ${(0.52 * k * (1 - u)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, br * (1 - u * 0.62), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Shaded 3D snowball sphere
+      const sg = ctx.createRadialGradient(sx - br * 0.3, sy - br * 0.3, br * 0.08, sx, sy, br * 1.1);
+      sg.addColorStop(0, '#ffffff');
+      sg.addColorStop(0.65, '#dff2fc');
+      sg.addColorStop(1, '#8ec3e6');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(sx, sy, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(110, 168, 206, 0.62)';
+      ctx.lineWidth = Math.max(1, br * 0.08);
+      ctx.stroke();
+
+      if (barrage && prog > 0.25 && prog < 0.95) {
+        drawSixPointFlake(sx + Math.sin(pet.t * 10 + i) * br * 1.2, sy - br * 0.9, br * 0.55, pet.t * 6 + i, `rgba(255,255,255,${(0.85 * k).toFixed(2)})`);
+      }
+    }
+
+    // Fluffy snow-puff burst on impact
+    if (k < 0.45) {
+      const burst = 1 - k / 0.45;
+      const puffs = barrage ? 8 : 5;
+      for (let i = 0; i < puffs; i++) {
+        const ang = (i / puffs) * Math.PI * 2;
+        const d = r * (barrage ? 0.68 : 0.42) * burst;
+        const pr = r * (barrage ? 0.19 : 0.14) * (1 - burst * 0.55);
+        ctx.fillStyle = `rgba(244, 252, 255, ${((1 - burst) * 0.9).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(tx + Math.cos(ang) * d, ty + Math.sin(ang) * d, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  defineSpecies({
+    id: 'olaf',
+    name: 'Olaf',
+    kind: 'float',
+    blurb: 'Hi! I’m Olaf and I like warm hugs! Full-screen flying snowman with interactive mouse reactions, snowball tosses, personal flurry cloud, and real-time Christmas snow.',
+    accent: '#7dd3fc',
+    radius: [42, 42, 48, 54],
+    // Measured at r = 38.4 with the hat on and off. Follow the head during a pop.
+    reach: () => 3.16 + Math.max(0, -olafState.headOffY) / petR(),
+    half: (r) => r * 1.55,
+    draw: () => drawOlaf(),
+    trail: null,
+    attack: {
+      style: 'snowball',
+      behind: false,
+      charge: 0.28,
+      resolve(isBoss) {
+        const freq = clamp(getOlafSettings().attackFreq || 1, 0.5, 2.5);
+        return {
+          style: isBoss ? 'blizzard' : 'snowball',
+          charge: clamp((isBoss ? 0.62 : 0.22) / freq, 0.08, 1.2),
+          sound: isBoss ? 'olafBlizzard' : 'olafSnowball',
+        };
+      },
+      origin(r) {
+        return [{
+          x: Math.round(pet.x + (pet.facing || 1) * r * 0.68),
+          y: Math.round(pet.y - r * 1.36),
+        }];
+      },
+      draw(r, k, isBoss, style) {
+        drawOlafAttack(r, k, isBoss, style);
+      },
+    },
+    voice: {
+      hello: [
+        "Hi everyone, I'm Olaf and I like warm hugs!",
+        "Merry Christmas! Wait—do you have warm hands?",
+        "Oh! Look at that! A brand new screen to snow on!",
+        "Yay! Let's build a snowman… wait, that's me!",
+      ],
+      happy: [
+        "This is the best day ever!",
+        "Ooh, sparkly! I love winter magic!",
+        "Some people are worth melting for!",
+        "I'm having a flurry of fun!",
+      ],
+      hungry: [
+        "Ooh, do you have any hot cocoa with marshmallows?",
+        "I could go for a giant candy cane right now!",
+        "Don't worry, I'll skip the hot soup… for safety reasons!",
+      ],
+      sleepy: [
+        "Zzz… dreaming of summer beaches…",
+        "Just resting my twigs for five minutes…",
+        "Cozy snow nap time… Zzz…",
+      ],
+      bored: [
+        "Want to have a snowball fight?",
+        "I wonder what I'd look like with a golden tan…",
+        "Hey! Move your mouse near me—I want a warm hug!",
+        "Should I pop my head off again? Watch this!",
+      ],
+      petted: [
+        "Hehe! That tickles my twigs!",
+        "Ooh, warm hugs are the best!",
+        "Aww, you're worth melting for!",
+        "Careful, my carrot is extra wiggly today!",
+      ],
+      eat: [
+        "Yum! Tastes like peppermint and sunshine!",
+        "Mmm! Extra frosty!",
+        "Wait—I don't even have a stomach, and that was delicious!",
+      ],
+      zapped: [
+        "Snowball direct hit!",
+        "Gotcha! Extra fluffy!",
+        "Winter delivers!",
+        "Boom! Right on the bug's nose!",
+      ],
+      play: [
+        "Snowball fight! You can't dodge my flurry!",
+        "Watch me fly—no wings needed!",
+        "Wheee! Let it snow!",
+      ],
+      working: [
+        "Ooh, look at you typing so fast!",
+        "I'll keep your screen cozy and snowy!",
+        "You code, I'll sprinkle Christmas magic!",
+      ],
+      done: [
+        "All done! High-five my twig!",
+        "That was even cooler than my personal flurry!",
+        "Time for hot cocoa!",
+      ],
+      testFail: [
+        "Uh oh—those bugs look grouchy! Snowball time!",
+        "Oh no, my nose popped! Let's fix those!",
+        "Don't worry, I'm throwing extra big snowballs!",
+      ],
+      testPass: [
+        "Hooray! Every single test passed! Warm hugs for everyone!",
+        "All green! Like a Christmas tree!",
+        "Not a single bug left standing! Happy holidays!",
+      ],
+      shipped: [
+        "Off it flies like a sleigh on Christmas Eve!",
+        "Shipped! Merry Deploy-mas!",
+        "Special delivery straight to production!",
+      ],
+      held: [
+        "Wheee! Look, I'm flying EVEN higher!",
+        "Careful with the twigs—don't drop my head!",
+        "Is this what reindeer feel like?",
+      ],
+      night: [
+        "Ooh, look at the pretty starry winter sky!",
+        "Almost time for Santa's sleigh!",
+        "Quiet snowy night… perfect for cocoa!",
+      ],
+      bossDown: [
+        "BLIZZARD VICTORY!! Take that, big bug!",
+        "WHOA! Did you see my snow tornado?",
+        "Merry Christmas, you giant grumpy bug!",
+      ],
+      enemySpot: [
+        "Oh! A bug! Hold still for a snowball!",
+        "Look! Someone wants to play dodgeball!",
+        "Snowball locked and loaded!",
+      ],
+    },
+  });
+
   // How far the drawing actually reaches sideways from pet.x: the head and its ear caps
   // are wider than the body, and an open parafoil is wider still.
   function petHalfWidth() { return species().half(petR(), stageOf(state)); }
@@ -3739,11 +5964,52 @@
     }
   }
 
-  function resize() {
+  // Olaf's window covers the whole display, but he only covers a sliver of it. Unless something
+  // really is spread across the screen, the canvas shrinks to a tile that follows him, so each
+  // frame clears and composites a few hundred pixels square instead of millions of empty ones.
+  // Everything is still drawn in window coordinates: the tile is only an offset.
+  const stageView = { tile: false, x: 0, y: 0, w: 0, h: 0, dpr: 1 };
+  function stageNeedsWholeScreen() {
+    const o = olafState;
+    return o.snowflakes.length > 0 || o.snowballs.length > 0 || o.splats.length > 0
+      || o.blizzardT > 0 || o.headPopT > 0 || o.noseDetached || (pet.zap > 0 && pet.zapLocal)
+      || rocket.active || bugs.some((b) => b.alive);
+  }
+  function syncStageView() {
+    const wanted = DESKTOP && W >= 600 && state.species === 'olaf' && state.hatched && !stageNeedsWholeScreen();
+    if (!wanted) { if (stageView.tile) resize(); return; }
+    const r = petR();
+    const w = Math.min(W, Math.ceil(r * 7 + 160)), h = Math.min(H, Math.ceil(r * 7.5 + 180));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // The feet sit three quarters of the way down: nearly all of him is above pet.y.
+    const x = Math.round(clamp(pet.x - w / 2, 0, W - w)), y = Math.round(clamp(pet.y - h * 0.75, 0, H - h));
+    const resized = !stageView.tile || stageView.w !== w || stageView.h !== h || stageView.dpr !== dpr;
+    // Let him drift inside the tile a little before moving it.
+    if (!resized && Math.abs(x - stageView.x) < 40 && Math.abs(y - stageView.y) < 40) return;
+    if (resized) {
+      canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    Object.assign(stageView, { tile: true, x, y, w, h, dpr });
+    canvas.style.transform = `translate(${x}px, ${y}px)`;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(dpr, 0, 0, dpr, -x * dpr, -y * dpr);
+  }
+  function resize() {
+    // A canvas that covers the whole screen (the stage species) is held to 1.25x: its pixel
+    // count, not the pet drawn on it, is what the graphics process pays for on every frame.
+    const room = canvas.parentElement;
+    const wide = room.clientWidth * room.clientHeight > 1.5e6;
+    const dpr = Math.min(window.devicePixelRatio || 1, wide ? 1.25 : 2);
     const prevW = W;
-    W = canvas.clientWidth;
-    H = canvas.clientHeight;
+    W = room.clientWidth;
+    H = room.clientHeight;
+    if (stageView.tile) {
+      canvas.style.width = canvas.style.height = canvas.style.transform = '';
+      stageView.tile = false;
+    }
+    stageView.x = stageView.y = 0;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3757,7 +6023,15 @@
     const ratio = W / prevW;
     pet.ax = clamp(pet.ax * ratio, petHalfWidth(), W - petHalfWidth());
     pet.x = clamp(pet.x * ratio, petHalfWidth(), W - petHalfWidth());
-    if ((pet.grounded || (DESKTOP && floats())) && !pet.held) pet.y = groundY;
+    if (state.species === 'olaf' && olafState.init && DESKTOP && W >= 600 && !pet.held) {
+      const marginX = Math.min(W * 0.5, Math.max(70, petHalfWidth() + 18));
+      const minY = Math.min(H - 36, Math.max(0, petR() * 3.4 + 28));
+      const maxY = Math.max(minY, H - 36);
+      pet.x = clamp(pet.x, marginX, Math.max(marginX, W - marginX));
+      pet.y = clamp(pet.y, minY, maxY);
+      olafState.tx = clamp(olafState.tx, marginX, Math.max(marginX, W - marginX));
+      olafState.ty = clamp(olafState.ty, minY, maxY);
+    } else if ((pet.grounded || (DESKTOP && floats())) && !pet.held) pet.y = groundY;
   }
   window.addEventListener('resize', resize);
   resize();
@@ -3901,7 +6175,7 @@
   const PET_REACTIONS = Object.freeze({
     robot: 'nod', goku: 'ki-brace', pikachu: 'static-jolt',
     ironman: 'salute', kaiju: 'stomp', ronaldo: 'siu-step', naruto: 'seal-sway', mario: 'cap-hop',
-    thor: 'thunder-surge', spiderman: 'spidey-flip',
+    thor: 'thunder-surge', spiderman: 'spidey-flip', olaf: 'warm-hug',
   });
   function startPetReaction() {
     const reaction = PET_REACTIONS[state.species] || 'nod';
@@ -3920,6 +6194,7 @@
       case 'bob': pet.stretchT = 0.8; break;
       case 'thunder-surge': pet.surprise = 0.45; pet.shake = 0.25; pet.tilt = -0.15; break;
       case 'spidey-flip': pet.surprise = 0.45; pet.tilt = 0.22; pet.knee = 0.45; break;
+      case 'warm-hug': pet.happy = Math.max(pet.happy, 2.0); pet.sq = -0.09; pet.tilt = 0.12; olafState.hugT = Math.max(olafState.hugT, 1.4); break;
       default: pet.tilt = 0.12; break;
     }
     return reaction;
@@ -3939,6 +6214,7 @@
   }
   function petTap() {
     audio.ensure();
+    if (water.on && state.thirst >= WATER_SHOW) { drink(); return; }
     const t = performance.now();
     while (recentPets.length && t - recentPets[0] > 60000) recentPets.shift();
     recentPets.push(t);
@@ -3956,6 +6232,13 @@
     else if (state.species === 'ironman') audio.ok();
     else if (state.species === 'kaiju') audio.thud();
     else if (state.species === 'thor') audio.thorCatch();
+    else if (state.species === 'olaf') {
+      const gag = OLAF_GAGS[olafState.gagCursor % OLAF_GAGS.length];
+      olafState.gagCursor += 1;
+      triggerOlafAction(gag);
+      saveState();
+      return;
+    }
     else if (state.species === 'spiderman') {
       if (audio && audio.spideySense) audio.spideySense();
       if (typeof spidermanState !== 'undefined') spidermanState.eyeShutter = 0.2;
@@ -3979,7 +6262,7 @@
     if (state.species === 'dragon') {
       const mouth = shenronMouth();
       snack.x = mouth.x; snack.y = mouth.y - 100; snack.kind = 'cookie';
-    }
+    } else if (livesInTheAir()) placeAboveMouth(snack);
     pet.ax = snack.x;
   }
   function eatSnack() {
@@ -4120,9 +6403,12 @@
     b.squash = 0.45;
     countKill(byLaser, b.boss);
     if (byLaser) {
-      const sparkHue = state.species === 'pikachu' ? 52 : state.species === 'kaiju' ? 185 : state.species === 'goku' ? 195 : state.species === 'ironman' ? 190 : state.species === 'dragon' ? 125 : 12;
+      const sparkHue = state.species === 'pikachu' ? 52 : state.species === 'kaiju' ? 185 : state.species === 'goku' ? 195 : state.species === 'ironman' ? 190 : state.species === 'dragon' ? 125 : state.species === 'olaf' ? 198 : 12;
       spawn('flame', b.x, groundY - 10, b.boss ? 14 : 7, { spread: b.boss ? 14 : 7, vx: 90, vy: -120, size: b.boss ? 12 : 8, dur: 0.6, hue: sparkHue });
       spawn('spark', b.x, groundY - 10, b.boss ? 10 : 4, { spread: 8, vx: 110, vy: -90, size: 9, hue: sparkHue, dur: 0.7 });
+    } else if (state.species === 'olaf') {
+      spawn('spark', b.x, groundY - 10, b.boss ? 12 : 5, { spread: 10, vx: 85, vy: -95, size: 8, hue: 198, dur: 0.7 });
+      if (b.boss) say(line('bossDown'), 1600);
     } else {
       audio.pop();
       spawn('check', b.x, groundY - 12, 2, { spread: 6, vx: 30, vy: -70, size: 12, dur: 0.9 });
@@ -4210,6 +6496,7 @@
     drop.x = clamp(pet.x + rand(-30, 30), 30, W - 30);
     drop.y = -24;
     drop.vy = 0;
+    if (livesInTheAir()) placeAboveMouth(drop);
     pet.ax = drop.x;
   }
   function eatDrop() {
@@ -4576,12 +6863,16 @@
       return;
     }
     const r = petR();
-    if ((state.species === 'dragon' ? shenronHit(x, y) : (state.species === 'spiderman' ? spidermanHit(x, y) : Math.hypot(x - pet.x, y - (pet.y - r)) < r * 1.25))) { if (state.asleep) wake(); else petTap(); }
+    if ((state.species === 'dragon' ? shenronHit(x, y) : (state.species === 'spiderman' ? spidermanHit(x, y) : (state.species === 'olaf' ? olafHit(x, y) : Math.hypot(x - pet.x, y - (pet.y - r)) < r * 1.25)))) { if (state.asleep) wake(); else petTap(); }
+    else if (state.species === 'olaf' && !state.asleep && performance.now() - olafState.lastSnowballPtrDown > 400) {
+      throwOlafSnowball(x, y);
+      if (Math.random() < 0.35) say(pick(["Snowball incoming!", "Ooh, target practice!", "Gotcha!"]), 1400);
+    }
   }
   canvas.addEventListener('click', (e) => {
     if (performance.now() - lastPointerDown < 400) return;
     audio.ensure();
-    tapAt(e.offsetX, e.offsetY);
+    tapAt(e.offsetX + stageView.x, e.offsetY + stageView.y);
   });
   canvas.addEventListener('pointerdown', (e) => {
     // Only the primary button drags the pet. A right or middle click used to start a press
@@ -4589,7 +6880,7 @@
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     audio.ensure();
     lastPointerDown = performance.now();
-    const x = e.offsetX, y = e.offsetY;
+    const x = e.offsetX + stageView.x, y = e.offsetY + stageView.y;
     pointer.x = x; pointer.y = y; pointer.lastT = pet.t; pointer.pt = performance.now();
     pointer.vx = 0; pointer.vy = 0;
     if (state.species === 'ronaldo' && ronaldoBall.active) {
@@ -4612,15 +6903,19 @@
       return;
     }
     const r = petR();
-    if ((state.species === 'dragon' ? shenronHit(x, y) : (state.species === 'spiderman' ? spidermanHit(x, y) : Math.hypot(x - pet.x, y - (pet.y - r)) < r * 1.25))) {
+    if ((state.species === 'dragon' ? shenronHit(x, y) : (state.species === 'spiderman' ? spidermanHit(x, y) : (state.species === 'olaf' ? olafHit(x, y) : Math.hypot(x - pet.x, y - (pet.y - r)) < r * 1.25)))) {
       pet.pressing = true;
       pet.pressX = x; pet.pressY = y;
       pet.holdOff = { x: x - pet.x, y: y - pet.y };
       try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* unsupported */ }
+    } else if (state.species === 'olaf' && !state.asleep) {
+      olafState.lastSnowballPtrDown = performance.now();
+      throwOlafSnowball(x, y);
+      if (Math.random() < 0.35) say(pick(["Snowball incoming!", "Ooh, target practice!", "Gotcha!"]), 1400);
     }
   });
   canvas.addEventListener('pointermove', (e) => {
-    const x = e.offsetX, y = e.offsetY;
+    const x = e.offsetX + stageView.x, y = e.offsetY + stageView.y;
     const tnow = performance.now();
     const dtp = Math.max(8, tnow - pointer.pt) / 1000;
     pointer.vx = (x - pointer.x) / dtp;
@@ -4636,7 +6931,7 @@
         if (typeof clampSpiderman === 'function') clampSpiderman();
       }
     }
-if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) && pet.pressing && !pet.held && !state.asleep && Math.hypot(x - pet.pressX, y - pet.pressY) > 10) grab();
+if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' || state.species === 'olaf')) && pet.pressing && !pet.held && !state.asleep && Math.hypot(x - pet.pressX, y - pet.pressY) > 10) grab();
   });
   const endPointer = () => {
     if (state.species === 'spiderman' && state.asleep && typeof spidermanState !== 'undefined' && spidermanState.sleepDragging) {
@@ -4669,6 +6964,123 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     else if (state.asleep) wake();
     else petTap();
   });
+
+  // ---------------------------------------------------------------- water
+  // Thirst is a need the host switches on. It builds only while the person is at the
+  // computer (the host says when), shows on the pet instead of in a bubble that is easy to
+  // wave away, and clears with a tap on the pet or the host's "I drank water" item.
+  const WATER_SHOW = 0.5;      // below this the pet looks normal
+  const WATER_DRINK_S = 1.7;   // length of the drinking animation
+  const water = { on: false, active: false, minutes: 90, drinkT: 0, pop: 0 };
+  const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+  // 0 until the pet is visibly thirsty, then eases to 1 as thirst peaks.
+  const waterNeed = () => (water.on && state.hatched ? smooth01((state.thirst - WATER_SHOW) / (1 - WATER_SHOW)) : 0);
+  function configureWater(cfg) {
+    if (!cfg || typeof cfg !== 'object') return;
+    const minutes = Number(cfg.minutes);
+    if (Number.isFinite(minutes)) water.minutes = clamp(minutes, 20, 240);
+    water.on = cfg.on === true;
+    water.active = cfg.active === true;
+    // A long break (or a locked screen) counts as a drink of water's worth of rest: start again.
+    if (!water.on || cfg.away === true) state.thirst = 0;
+  }
+  function updateWater(dt) {
+    water.drinkT = Math.max(0, water.drinkT - dt);
+    water.pop = Math.max(0, water.pop - dt * 1.6);
+    if (!water.on || !water.active || !state.hatched || state.asleep) return;
+    const before = state.thirst;
+    state.thirst = Math.min(1, before + dt / (water.minutes * 60));
+    if (before < WATER_SHOW && state.thirst >= WATER_SHOW) water.pop = 1;
+  }
+  function drink() {
+    state.thirst = 0;
+    if (!state.hatched || state.asleep) { saveState(); return; }
+    water.drinkT = WATER_DRINK_S;
+    state.joy = clamp(state.joy + 6);
+    state.care += 1;
+    pet.happy = 1;
+    pet.chew = 1;
+    const r = petR();
+    spawn('spark', pet.x, pet.y - r * 1.2, 8, { spread: r * 0.7, vx: 70, vy: -70, size: 9, hue: 200, dur: 1.1 });
+    say(pick(['ahh, thank you', 'that hit the spot', 'hydrated!', 'good call']), 1800);
+    saveState();
+  }
+  // A tumbler, drawn upright, with `fill` (0 to 1) of water in it. Both the waiting glass and the
+  // drinking one use it, so the water level is the only thing that changes between them.
+  function drawGlass(x, y, s, fill, tilt) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    const top = s * 0.62, bottom = s * 0.44, h = s * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-top, -h / 2); ctx.lineTo(top, -h / 2); ctx.lineTo(bottom, h / 2); ctx.lineTo(-bottom, h / 2);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    const level = h / 2 - h * clamp(fill, 0, 1);
+    ctx.fillStyle = '#6fcaf2';
+    ctx.fillRect(-top, level, top * 2, h);
+    ctx.restore();
+    ctx.lineWidth = Math.max(1.5, s * 0.1);
+    ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-top, -h / 2); ctx.lineTo(-bottom, h / 2); ctx.lineTo(bottom, h / 2); ctx.lineTo(top, -h / 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawWater() {
+    if (!water.on || !state.hatched || state.asleep) return;
+    const drinking = water.drinkT > 0;
+    if (state.thirst < WATER_SHOW && !drinking) return;
+    const r = petR();
+    const reach = species().reach(stageOf(state));
+    // Off the pet's shoulder, not over its head: the speech bubble hangs from the head.
+    const size = Math.max(15, 16 * scale);
+    let x = clamp(pet.x + r * 0.95, size * 2.2, W - size * 2.2);
+    const y = Math.max(size * 2.4, pet.y - r * reach - 6 - (pet.mode === 'fly' ? 8 : 0));
+    const need = waterNeed();
+    const appear = drinking ? Math.min(1, water.drinkT / 0.4) : Math.min(1, (state.thirst - WATER_SHOW) / 0.04);
+    const pulse = !reduceMotion && !drinking && state.thirst >= 0.85 ? 1 + 0.06 * Math.sin(pet.t * 2.4) : 1;
+    const pop = 1 + 0.3 * Math.sin(Math.min(1, water.pop) * Math.PI);
+    const s = size * (0.6 + 0.4 * appear) * pulse * pop;
+    const R = s * 1.7;
+    // Step clear of a line the pet is saying, since the bubble is drawn over the canvas.
+    if (!bubble.hidden) {
+      const bubbleRight = (parseFloat(bubble.style.left) || pet.x) + bubble.offsetWidth / 2;
+      x = clamp(Math.max(x, bubbleRight + R + 6), R + 4, W - R - 4);
+    }
+    ctx.save();
+    ctx.globalAlpha = appear;
+    // A dark disc keeps the badge readable over any wallpaper; the ring is the thirst gauge.
+    ctx.fillStyle = 'rgba(16,40,56,0.74)';
+    ctx.beginPath(); ctx.arc(x, y, R + 2, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = Math.max(3, s * 0.2);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,0.26)';
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#6fcaf2';
+    ctx.beginPath(); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (drinking ? 1 : Math.max(0.04, need))); ctx.stroke();
+    if (drinking) {
+      const p = 1 - water.drinkT / WATER_DRINK_S;
+      drawGlass(x, y, s * 1.05, 1 - smooth01(p), -0.9 * Math.sin(Math.min(1, p * 1.4) * Math.PI / 2));
+    } else if (state.thirst >= 0.98) {
+      drawGlass(x, y, s * 1.05, 0.62 + (reduceMotion ? 0 : 0.04 * Math.sin(pet.t * 2)), 0);
+    } else {
+      ctx.fillStyle = '#8fdcff';
+      ctx.beginPath();
+      ctx.moveTo(x, y - s * 0.95);
+      ctx.bezierCurveTo(x + s * 0.15, y - s * 0.55, x + s * 0.62, y - s * 0.1, x + s * 0.62, y + s * 0.28);
+      ctx.arc(x, y + s * 0.28, s * 0.62, 0, Math.PI, false);
+      ctx.bezierCurveTo(x - s * 0.62, y - s * 0.1, x - s * 0.15, y - s * 0.55, x, y - s * 0.95);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.beginPath(); ctx.ellipse(x - s * 0.22, y + s * 0.18, s * 0.1, s * 0.2, 0.3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // ---------------------------------------------------------------- update
   function updateNeeds(dt) {
@@ -4725,7 +7137,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
       pet.lookT.y = 0.6;
     } else {
       pet.stretch = lerp(pet.stretch, 0, Math.min(1, dt * 10));
-      if ((state.species === 'dragon' || (state.species === 'spiderman' && (state.asleep || (DESKTOP && W >= 600)))) && state.hatched) {
+      if ((state.species === 'dragon' || (state.species === 'olaf' && DESKTOP && W >= 600) || (state.species === 'spiderman' && (state.asleep || (DESKTOP && W >= 600)))) && state.hatched) {
         pet.vx = 0; pet.vy = 0;
       } else if (!pet.grounded) {
         if (pet.mode === 'fly') {
@@ -4860,17 +7272,27 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     pet.sq = clamp(pet.sq + pet.sqv * dt, -0.5, 0.5);
   }
 
+  // Shenron, Spider-Man and Olaf live anywhere on a window the size of the display and never come
+  // down to its floor, so whatever falls for them has to come to them instead of lying there.
+  const livesInTheAir = () => state.species === 'dragon'
+    || (DESKTOP && W >= 600 && (state.species === 'spiderman' || state.species === 'olaf'));
+  const mouthPoint = () => (state.species === 'dragon' ? shenronMouth() : { x: pet.x, y: pet.y - petR() * 0.8 });
+  function placeAboveMouth(item) {
+    const mouth = mouthPoint();
+    item.x = mouth.x; item.y = mouth.y - petR() * 3.6;
+  }
+  function flyToMouth(item, dt, speed, eat) {
+    const mouth = mouthPoint();
+    const dx = mouth.x - item.x, dy = mouth.y - item.y;
+    if (Math.hypot(dx, dy) < petR() * 0.85 && !pet.held && !pet.carried) { eat(); return; }
+    // At a constant pace it would trail behind a pet on the move for ever, so it keeps speeding up.
+    item.vy += dt;
+    const travel = Math.min(1, dt * speed * (1 + item.vy * 3));
+    item.x += dx * travel; item.y += dy * travel;
+  }
   function updateSnack(dt) {
     if (!snack.active) return;
-    if (state.species === 'dragon') {
-      const mouth = shenronMouth();
-      const dx = mouth.x - snack.x, dy = mouth.y - snack.y;
-      const distance = Math.hypot(dx, dy);
-      if (distance < petR() * 0.85 && !pet.held && !pet.carried) { eatSnack(); return; }
-      const travel = Math.min(1, dt * 8);
-      snack.x += dx * travel; snack.y += dy * travel;
-      return;
-    }
+    if (livesInTheAir()) { flyToMouth(snack, dt, state.species === 'dragon' ? 8 : 2.5, eatSnack); return; }
     if (!snack.rest) {
       snack.vy += 1400 * dt;
       snack.y += snack.vy * dt;
@@ -5569,7 +7991,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
         if (pet.zapCharge <= 0) {
           pet.zapCharge = 0;
           pet.zapCool = (swarmOn() && hostBugs.filter((b) => b.huntable).length > 2) ? rand(0.14, 0.24) : rand(0.35, 0.7);
-          pet.zap = (pet.zapStyle === 'kamehameha' || pet.zapStyle === 'thunderbolt' || pet.zapStyle === 'unibeam' || pet.zapStyle === 'rasenshuriken' || pet.zapStyle === 'siuuu' || pet.zapStyle === 'weaponThrow') ? 0.35 : 0.2;
+          pet.zap = (pet.zapStyle === 'kamehameha' || pet.zapStyle === 'thunderbolt' || pet.zapStyle === 'unibeam' || pet.zapStyle === 'rasenshuriken' || pet.zapStyle === 'siuuu' || pet.zapStyle === 'weaponThrow' || pet.zapStyle === 'blizzard') ? 0.35 : 0.2;
           const eyes = eyePoints();
           const shotStyle = pet.zapStyle || ((species().attack && species().attack.style) || 'beam');
           if (state.species === 'mario') {
@@ -5577,6 +7999,18 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
             // is a hop onto the target, both resolved by collision, never by an instant kill.
             pet.zapLocal = (shotStyle === 'stomp');
             drawMarioAttack(petR(), 1, pet.zapBoss, shotStyle, aim.host ? null : live);
+            if (aim.host) native({ type: 'zap', id: aim.id, eyes, style: shotStyle });
+          } else if (state.species === 'olaf') {
+            // Olaf ONLY throws snowballs (never a laser beam!) — real arcing physics snowballs!
+            pet.zapLocal = false;
+            const isBlizz = (shotStyle === 'blizzard' || pet.zapBoss);
+            if (isBlizz) {
+              throwOlafSnowball(bugX, bugY, { isBoss: true, size: 0.24 });
+              throwOlafSnowball(bugX + rand(-22, 22), bugY + rand(-12, 12), { isBoss: true, size: 0.20, speed: 500, silent: true });
+              throwOlafSnowball(bugX + rand(-26, 26), bugY + rand(-14, 14), { isBoss: true, size: 0.18, speed: 440, silent: true });
+            } else {
+              throwOlafSnowball(bugX, bugY, { speed: 620 });
+            }
             if (aim.host) native({ type: 'zap', id: aim.id, eyes, style: shotStyle });
           } else if (state.species === 'ronaldo') {
             pet.zapLocal = false;
@@ -5675,7 +8109,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
               say(pick(["Chakra Shuriken!", "Take that!", "Ninja strike!", "Dattebayo!"]), 1000);
             }
           }
-          const sparkHue = state.species === 'thor' ? 195 : state.species === 'pikachu' ? 52 : state.species === 'kaiju' ? 185 : state.species === 'goku' ? (shotStyle === 'kamehameha' ? 195 : 45) : state.species === 'ironman' ? (shotStyle === 'unibeam' ? 190 : 180) : state.species === 'naruto' ? (shotStyle === 'rasenshuriken' ? 185 : 35) : state.species === 'ronaldo' ? (shotStyle === 'siuuu' ? 48 : 142) : 8;
+          const sparkHue = state.species === 'thor' ? 195 : state.species === 'pikachu' ? 52 : state.species === 'kaiju' ? 185 : state.species === 'goku' ? (shotStyle === 'kamehameha' ? 195 : 45) : state.species === 'ironman' ? (shotStyle === 'unibeam' ? 190 : 180) : state.species === 'naruto' ? (shotStyle === 'rasenshuriken' ? 185 : 35) : state.species === 'ronaldo' ? (shotStyle === 'siuuu' ? 48 : 142) : state.species === 'olaf' ? 198 : 8;
           const aimDx = pet.zapX - pet.x;
           const aimDy = pet.zapY - (pet.y - r * 1.3);
           const aimDist = Math.max(1, Math.hypot(aimDx, aimDy));
@@ -5726,6 +8160,10 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
         } else if (resolved && resolved.sound === 'ronaldoKick') {
           audio.ronaldoWhistle();
           if (state.species === 'ronaldo' && Math.random() < 0.6) say("Lining up the knuckleball...", 800);
+        } else if (resolved && resolved.sound === 'olafBlizzard') {
+          audio.olafBlizzard();
+        } else if (resolved && resolved.sound === 'olafSnowball') {
+          audio.olafSnowball();
         }
         else audio.charge();
       }
@@ -5753,6 +8191,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
 
   function updateDrop(dt) {
     if (!drop.active) return;
+    if (livesInTheAir()) { flyToMouth(drop, dt, 2.5, eatDrop); return; }
     if (!drop.rest) {
       drop.vy += 1300 * dt;
       drop.y += drop.vy * dt;
@@ -6118,10 +8557,13 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     if (gap > 5000) applyElapsed(state, gap);
 
     updateNeeds(dt);
+    updateWater(dt);
     updatePet(dt);
     updateAmbientMovement();
     if (state.species === 'dragon' && state.hatched) updateShenron(dt);
     if (state.species === 'spiderman' && state.hatched) updateSpiderman(dt);
+    if (state.species === 'olaf' && state.hatched) updateOlaf(dt);
+    if (state.species === 'olaf' || state.christmasMode || olafState.snowflakes.length || olafState.sprinkles.length || olafState.snowballs.length || olafState.splats.length) updateOlafSnow(dt);
     updateSnack(dt);
     updateBugs(dt);
     updateDrop(dt);
@@ -6144,6 +8586,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     }
 
     if (bubbleUntil && performance.now() > bubbleUntil) { bubble.hidden = true; bubbleUntil = 0; }
+    bubble.classList.toggle('olaf-theme', state.species === 'olaf');
     let bubbleTopEdge = null;
     if (!bubble.hidden) {
       const r = state.hatched ? petR() : eggR();
@@ -6402,6 +8845,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
       else if (pet.reaction === 'salute' || pet.reaction === 'seal-sway') lean += Math.sin(phase * Math.PI * 2) * 0.08;
       else if (pet.reaction === 'siu-step') ctx.translate(pet.facing * Math.sin(phase * Math.PI) * r * 0.12, 0);
       else if (pet.reaction === 'spidey-flip') lean += Math.sin(phase * Math.PI * 2) * 0.14;
+      else if (pet.reaction === 'warm-hug') lean += Math.sin(phase * Math.PI * 2) * 0.08;
       else if (pet.reaction === 'alert') lean -= Math.sin(phase * Math.PI) * 0.17;
     }
     ctx.rotate(lean);
@@ -10822,7 +13266,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     if (pet.zap <= 0 || !pet.zapLocal) return;
     const shot = species().attack;
     if (shot && shot.draw) {
-      const dur = (pet.zapStyle === 'kamehameha' || pet.zapStyle === 'thunderbolt' || pet.zapStyle === 'unibeam' || pet.zapStyle === 'rasenshuriken' || pet.zapStyle === 'weaponThrow' || pet.zapStyle === 'siuuu') ? 0.35 : 0.2;
+      const dur = (pet.zapStyle === 'kamehameha' || pet.zapStyle === 'thunderbolt' || pet.zapStyle === 'unibeam' || pet.zapStyle === 'rasenshuriken' || pet.zapStyle === 'weaponThrow' || pet.zapStyle === 'siuuu' || pet.zapStyle === 'blizzard') ? 0.35 : 0.2;
       shot.draw(petR(), clamp(pet.zap / dur, 0, 1), pet.zapBoss, pet.zapStyle);
       return;
     }
@@ -12396,16 +14840,30 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
   }
 
   function draw() {
+    syncStageView();
     drawBackground();
     if (!state.hatched) drawBox();
     else {
       drawSnack(); drawDrop(); drawBugs();
       const shot = species().attack;
+      // A thirsty pet sags a little, from the feet up. Shenron is drawn along a spine, so it keeps its shape.
+      const sag = (state.species === 'dragon' || state.species === 'olaf') ? 0 : waterNeed();
+      const drawBody = () => {
+        if (sag <= 0) { drawPet(); return; }
+        ctx.save();
+        ctx.translate(pet.x, pet.y);
+        ctx.scale(1 + 0.03 * sag, 1 - 0.09 * sag);
+        ctx.translate(-pet.x, -pet.y);
+        drawPet();
+        ctx.restore();
+      };
       // A wide beam goes behind the body, or it paints over the thing firing it.
-      if (shot && shot.behind) { drawLaser(); drawPet(); } else { drawPet(); drawLaser(); }
+      if (shot && shot.behind) { drawLaser(); drawBody(); } else { drawBody(); drawLaser(); }
       drawRocket();
+      drawWater();
     }
     drawParticles();
+    if (state.species === 'olaf' || state.christmasMode || olafState.snowflakes.length || olafState.sprinkles.length || olafState.snowballs.length || olafState.splats.length) drawOlafSnowOverlay();
     if (state.asleep) {
       ctx.fillStyle = 'rgba(10,14,40,0.42)';
       ctx.fillRect(0, 0, W, H);
@@ -12447,6 +14905,9 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
         } else if (state.species === 'goku') {
           checkGokuFormTransition();
           triggerGokuPowerUp();
+        } else if (state.species === 'olaf') {
+          spawnOlafSprinkle(pet.x, pet.y - petR() * 1.4, 14, { spread: petR() * 0.8, vy: -50, kind: 'star', force: true });
+          audio.olafChime();
         }
         let said = msg.trim() ? `commit: ${shortMessage(msg)}` : line('commitPlain');
         if (/\b(fix|fixes|fixed|bug|hotfix)\b/.test(lower)) { said = line('commitFix'); releaseBugs(1, [shortMessage(msg).slice(0, 22)]); }
@@ -12924,6 +15385,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     pet.zap = 0; pet.zapCharge = 0; pet.zapCool = 0; pet.zapAim = null; hostBugs = [];
     pet.working = false; pet.workT = 0; pet.wave = 0; pet.deploying = false; pet.deployProgress = 0;
     pet.screenText = ''; pet.screenTint = ''; pet.screenT = 0; pet.dizzy = 0; pet.shake = 0;
+    resetOlafState(true);
     canvas.classList.remove('holding');
     bubble.hidden = true; bubbleUntil = 0;
     saveState();
@@ -12943,6 +15405,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     { id: 'naruto', name: 'Naruto', tag: 'Ninja', icon: 'avatars/naruto.png', accent: '#ff7700', bg: 'linear-gradient(135deg, #2b1604 0%, #170c02 100%)', border: 'rgba(255,119,0,0.4)', special: '🌀 Rasenshuriken' },
     { id: 'thor', name: 'Thor', tag: 'Asgardian', icon: 'avatars/thor.png', accent: '#70b5ff', bg: 'linear-gradient(135deg, #0d1b2a 0%, #050b14 100%)', border: 'rgba(112,181,255,0.45)', special: '⚡ God of Thunder' },
     { id: 'spiderman', name: 'Spider-Man', tag: 'Hero', icon: 'avatars/spiderman.png', accent: '#e23636', bg: 'linear-gradient(135deg, #2b0c0c 0%, #0c1833 100%)', border: 'rgba(226,54,54,0.45)', special: '🕸️ Web Thwip' },
+    { id: 'olaf', name: 'Olaf', tag: 'Christmas', icon: 'avatars/olaf.png', accent: '#7dd3fc', bg: 'linear-gradient(135deg, #0c2c4a 0%, #08182b 100%)', border: 'rgba(125,211,252,0.55)', special: '❄️ Blizzard Flurry' },
   ];
 
   function updateSpecialBtn() {
@@ -12969,6 +15432,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
         dragon: 'ICE WYRM (BOSS)',
         robot: 'KERNEL PANIC',
         thor: 'LOKI / HELA (BOSS)',
+        olaf: 'MARSHMALLOW (BOSS)',
       };
       spawnBug(targetX, true, bossLabels[state.species] || 'BOSS BUG');
       targetBug = bugs[bugs.length - 1];
@@ -13006,6 +15470,9 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     } else if (state.species === 'naruto') {
       audio.narutoRasengan();
       say('Wind Chakra gathering... SPIRAL!', Math.round(pet.zapFull * 1000) + 150);
+    } else if (state.species === 'olaf') {
+      audio.olafBlizzard();
+      say('SNOWBALL BLIZZARD!!', Math.round(pet.zapFull * 1000) + 150);
     } else {
       audio.charge();
     }
@@ -13015,6 +15482,8 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     if (!SPECIES[speciesId]) return;
     const prevSpecies = state.species;
     state.species = speciesId;
+    pet.zap = 0; pet.zapCharge = 0; pet.zapAim = null; pet.zapLocal = false; pet.zapStyle = '';
+    if (prevSpecies === 'olaf' || speciesId === 'olaf') resetOlafState(false);
     restAmbient();
     const margin = petHalfWidth();
     pet.x = clamp(pet.x, margin, Math.max(margin, W - margin));
@@ -13090,6 +15559,11 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
       } else if (speciesId === 'dragon') {
         audio.whoosh();
         say('I am Shenron. State your wish.', 2200);
+      } else if (speciesId === 'olaf') {
+        olafState.init = false;
+        audio.olafChime();
+        spawnOlafSprinkle(pet.x, pet.y - petR() * 1.6, 28, { spread: petR(), vy: -60, kind: 'star', force: true });
+        say("Hi everyone, I'm Olaf and I like warm hugs!", 2800);
       } else {
         audio.squeak();
         say('Beep boop! Bitling initialized!', 2200);
@@ -13305,6 +15779,15 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
       marioState.invincibleT = i === 3 ? 15 : 0;
       marioState.transformT = 0.8;
     },
+    olafAction(name) { if (state.species !== 'olaf') return; triggerOlafAction(name); },
+    olafSetting(key, value) { setOlafSetting(key, value); },
+    olafSnapshot() { return getOlafSnapshot(); },
+    olafHit(x, y) { return olafHit(x, y); },
+    olafSnowball(tx, ty, opts) {
+      if (state.species !== 'olaf') return;
+      const nx = Number(tx), ny = Number(ty);
+      throwOlafSnowball(Number.isFinite(nx) ? nx : pet.x + 180, Number.isFinite(ny) ? ny : pet.y, opts);
+    },
   };
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveState(); });
@@ -13320,13 +15803,47 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman')) 
     setTimeout(() => say(line('egg')), 900);
   }
 
+  // Painting and compositing the canvas is most of what this page costs the computer, so it runs
+  // at full rate only in the hand, at 30 frames a second otherwise, and slower still at rest.
+  const CALM_FRAME_MS = 1000 / 30;
+  const HOVER_FRAME_MS = 1000 / 15;
+  const SLEEP_FRAME_MS = 1000 / 12;
+  // Olaf hanging in the air with nothing going on: only a slow bob and a blink to show.
+  function olafHovering() {
+    const o = olafState;
+    return state.species === 'olaf' && Math.hypot(o.vx, o.vy) < 8 && pet.zap <= 0
+      && !(o.danceT > 0 || o.spinT > 0 || o.tossT > 0 || o.hugT > 0 || o.sneezeT > 0 || o.headPopT > 0
+        || o.blizzardT > 0 || o.noseDetached || pet.wave > 0 || water.drinkT > 0)
+      && !o.snowflakes.length && !o.snowballs.length && !o.sprinkles.length;
+  }
+  function frameGapMs() {
+    // Only a pet in the hand has to keep up with the mouse; anything else reads fine at 30.
+    if (pet.held || pet.pressing) return 0;
+    if (!state.hatched) return CALM_FRAME_MS;
+    // The host keeps reporting the cursor wherever it is, so only one close to the pet counts.
+    const busy = snack.active || drop.active || rocket.active || bugs.some((b) => b.alive)
+      || particles.some((p) => p.type !== 'z')
+      || (pointer.over && pet.t - pointer.lastT < 1
+        && Math.hypot(pointer.x - pet.x, pointer.y - (pet.y - petR())) < petR() * 4);
+    if (busy) return CALM_FRAME_MS;
+    if (state.asleep) return SLEEP_FRAME_MS;
+    return olafHovering() ? HOVER_FRAME_MS : CALM_FRAME_MS;
+  }
   let last = performance.now();
+  let lastDrawn = 0;
   function frame(t) {
-    const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000));
-    last = t;
-    update(dt);
-    draw();
     requestAnimationFrame(frame);
+    // A frame arrives every 16.7 ms; the 2 ms of slack keeps a 33 ms gap from slipping to 50.
+    // A calm pet sleeps through the frames in between, simulation included: the next step simply
+    // covers the longer interval, as it already does when the machine is busy.
+    if (t - lastDrawn < frameGapMs() - 2) return;
+    const elapsed = Math.min(0.1, Math.max(0.001, (t - last) / 1000));
+    last = t;
+    // The motion is only stable in steps of up to 50 ms, so a longer gap is covered in two.
+    const steps = Math.ceil(elapsed / 0.05);
+    for (let i = 0; i < steps; i++) update(elapsed / steps);
+    draw();
+    lastDrawn = t;
   }
   requestAnimationFrame(frame);
 })();

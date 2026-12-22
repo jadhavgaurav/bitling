@@ -556,6 +556,10 @@ final class CodexLiveUsage {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = ["app-server"]
+        // With no file handles left, Pipe() hands back an object that crashes on first use.
+        var spare: [Int32] = [0, 0]
+        guard pipe(&spare) == 0 else { return .failure(.codexSilent) }
+        spare.forEach { close($0) }
         let input = Pipe(), output = Pipe()
         process.standardInput = input
         process.standardOutput = output

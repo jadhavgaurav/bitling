@@ -236,6 +236,8 @@ public partial class PetWindow : Window
 
     // MARK: Bridge (host -> page)
 
+    public void SetWater(JsonObject settings) => Js($"petNative.water({settings.ToJsonString()})");
+    public void Drank() => Js("petNative.drank()");
     public void Speak(string text) => Js($"petNative.speak({JsInterop.EncodeString(text)})");
     public void PatAction() => Js("petNative.action('pat')");
     public void FeedAction() => Js("petNative.action('feed')");
@@ -255,6 +257,9 @@ public partial class PetWindow : Window
     public void ThorSimulate(int? commits) => Js(commits.HasValue ? $"petNative.thorSimulate({commits.Value})" : "petNative.thorSimulate(null)");
     public void MarioSpawnEnemy(string kind) => Js($"petNative.marioSpawnEnemy({JsInterop.EncodeString(kind)})");
     public void MarioForceStage(int stage) => Js($"petNative.marioForceStage({stage})");
+    public void OlafSetting(string key, double value) => Js($"petNative.olafSetting({JsInterop.EncodeString(key)}, {JsInterop.EncodeNumber(value)})");
+    public void OlafSetting(string key, bool value) => Js($"petNative.olafSetting({JsInterop.EncodeString(key)}, {(value ? "true" : "false")})");
+    public void OlafAction(string name) => Js($"petNative.olafAction({JsInterop.EncodeString(name)})");
 
     public void DeliverGitEvent(GitEvent e) => Js($"petNative.gitEvent({e.ToJson().ToJsonString()})");
     public void DeliverGitStatus(GitStatus s) => Js($"petNative.gitStatus({s.ToJson().ToJsonString()})");

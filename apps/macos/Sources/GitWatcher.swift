@@ -37,6 +37,7 @@ struct GitEvent {
 struct WatchedRepo {
     let workTree: URL
     let slug: String?   // "owner/repo" when origin points at github.com
+    let lastActivity: Date
 }
 
 struct GitStatus {
@@ -64,7 +65,24 @@ final class GitWatcher {
         var lastCommitDate: Date?
         var lastActivity: Date
         var slug: String?
+        let headLog: URL
+        let stashLog: URL
         var name: String { workTree.lastPathComponent }
+
+        init(workTree: URL, gitDir: URL, headLogSize: UInt64, stashLogSize: UInt64, worktreeLogSizes: [String: UInt64],
+             remoteLogSizes: [String: UInt64], lastCommitDate: Date?, lastActivity: Date, slug: String?) {
+            self.workTree = workTree
+            self.gitDir = gitDir
+            self.headLogSize = headLogSize
+            self.stashLogSize = stashLogSize
+            self.worktreeLogSizes = worktreeLogSizes
+            self.remoteLogSizes = remoteLogSizes
+            self.lastCommitDate = lastCommitDate
+            self.lastActivity = lastActivity
+            self.slug = slug
+            headLog = gitDir.appendingPathComponent("logs/HEAD")
+            stashLog = gitDir.appendingPathComponent("logs/refs/stash")
+        }
     }
 
     private static let rootsKey = "gitExtraRoots"
@@ -103,7 +121,7 @@ final class GitWatcher {
     var repositoryCount: Int { queue.sync { tracked.count } }
 
     func repositories() -> [WatchedRepo] {
-        queue.sync { tracked.values.map { WatchedRepo(workTree: $0.workTree, slug: $0.slug) } }
+        queue.sync { tracked.values.map { WatchedRepo(workTree: $0.workTree, slug: $0.slug, lastActivity: $0.lastActivity) } }
     }
 
     private static func githubSlug(gitDir: URL) -> String? {
@@ -340,7 +358,10 @@ final class GitWatcher {
     // MARK: Polling
 
     private func fileSize(_ url: URL) -> UInt64 {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? UInt64) ?? 0
+        // Plain stat: FileManager also reads every extended attribute, which is most of the cost
+        // of a check that runs over every repository every two seconds.
+        var info = stat()
+        return stat(url.path, &info) == 0 ? UInt64(info.st_size) : 0
     }
 
     /// Linked worktrees keep their own HEAD reflog under `.git/worktrees/<name>/logs/HEAD`;
@@ -355,19 +376,21 @@ final class GitWatcher {
         guard let entries = try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) else { return sizes }
         for entry in entries {
             let log = entry.appendingPathComponent("logs/HEAD")
-            guard FileManager.default.fileExists(atPath: log.path) else { continue }
-            sizes[log.path] = fileSize(log)
+            let size = fileSize(log)
+            if size > 0 { sizes[log.path] = size }
         }
         return sizes
     }
 
     private func remoteLogSizes(_ gitDir: URL) -> [String: UInt64] {
         var sizes: [String: UInt64] = [:]
-        let base = gitDir.appendingPathComponent("logs/refs/remotes")
-        guard let enumerator = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isRegularFileKey]) else { return sizes }
-        for case let file as URL in enumerator {
-            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
-            sizes[file.path] = fileSize(file)
+        let base = gitDir.appendingPathComponent("logs/refs/remotes").path
+        guard let enumerator = FileManager.default.enumerator(atPath: base) else { return sizes }
+        for case let name as String in enumerator {
+            let path = "\(base)/\(name)"
+            var info = stat()
+            guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
+            sizes[path] = UInt64(info.st_size)
         }
         return sizes
     }
@@ -425,9 +448,13 @@ final class GitWatcher {
 
     private func poll() {
         pollCount += 1
-        for (key, var repo) in tracked {
+        for key in Array(tracked.keys) {
+            guard var repo = tracked[key] else { continue }
+            // A quiet repository costs two file checks and nothing else.
+            let listingDue = pollCount % (Date().timeIntervalSince(repo.lastActivity) < 15 * 60 ? 3 : 15) == 0
+            if !listingDue, fileSize(repo.headLog) == repo.headLogSize, fileSize(repo.stashLog) == repo.stashLogSize { continue }
             // `git stash` rewrites HEAD with a "reset: moving to HEAD" reflog line; report the stash, not a reset.
-            let stashLog = repo.gitDir.appendingPathComponent("logs/refs/stash")
+            let stashLog = repo.stashLog
             let stashSize = fileSize(stashLog)
             let stashed = stashSize > repo.stashLogSize
             repo.stashLogSize = stashSize
@@ -437,7 +464,7 @@ final class GitWatcher {
                 emit(GitEvent(kind: "stash", repo: repo.name, branch: currentBranch(repo.gitDir), message: "", hash: ""))
             }
 
-            let headLog = repo.gitDir.appendingPathComponent("logs/HEAD")
+            let headLog = repo.headLog
             let size = fileSize(headLog)
             if size < repo.headLogSize { repo.headLogSize = size }
             if size > repo.headLogSize {
@@ -456,10 +483,10 @@ final class GitWatcher {
             }
 
             // Worktree and remote reflogs both cost a directory listing, so they share the
-            // same cadence: every poll for repos active in the last 15 minutes, every 30
-            // seconds otherwise.
+            // same cadence: every third poll (6 seconds) for repos active in the last 15
+            // minutes, every 30 seconds otherwise.
             let recentlyActive = Date().timeIntervalSince(repo.lastActivity) < 15 * 60
-            if !recentlyActive && pollCount % 15 != 0 { tracked[key] = repo; continue }
+            if pollCount % (recentlyActive ? 3 : 15) != 0 { tracked[key] = repo; continue }
 
             // Linked worktrees: same treatment as HEAD, one reflog per live worktree.
             let worktreeSizes = worktreeLogSizes(repo.gitDir)

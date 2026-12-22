@@ -16,6 +16,7 @@ using Bitling.Models;
 using Bitling.Native;
 using Bitling.Settings;
 using Bitling.Usage;
+using Bitling.Water;
 using Bitling.Watchers;
 using Bitling.Windows;
 using Application = System.Windows.Application;
@@ -37,6 +38,8 @@ sealed class AppController : IDisposable
     private readonly UsageTray _usageTray = new();
     private readonly AlarmCenter _alarms = new();
     private readonly AlarmFlash _alarmFlash = new();
+    private readonly WaterSettings _water = WaterSettings.Load();
+    private System.Windows.Threading.DispatcherTimer? _waterTimer;
     private const string UsageTrayKey = "showUsageTray";
     private readonly ActivityLog _activity = new();
     private readonly Dictionary<string, DateTime> _recentEvents = new();
@@ -58,6 +61,7 @@ sealed class AppController : IDisposable
         _panel.AlarmPreviewRequested += json => { if (Alarm.ParseOne(json) is { } alarm) RingAlarm(alarm); };
         _alarms.Fired += alarm => { RingAlarm(alarm); _panel.Refresh(); };
         _alarms.Start();
+        StartWater();
 
         _git.OnEvent += DeliverGitEvent;
         _git.OnStatus += e => _petWindow.DeliverGitStatus(e);
@@ -168,6 +172,7 @@ sealed class AppController : IDisposable
                 ["goku"] = snapshot.Goku.DeepClone(),
                 ["thor"] = snapshot.Thor.DeepClone(),
                 ["mario"] = snapshot.Mario.DeepClone(),
+                ["olaf"] = snapshot.Olaf.DeepClone(),
             },
             ["today"] = new JsonObject
             {
@@ -189,12 +194,38 @@ sealed class AppController : IDisposable
                 ["claudeHooks"] = ClaudeHooks.Installed(BitlingPs1Path),
                 ["gitHooks"] = GitHooks.Installed(),
                 ["petVisible"] = _petWindow.IsVisible,
+                ["water"] = _water.ToJson(),
                 ["version"] = version,
             },
             ["species"] = _petWindow.SpeciesCatalogue.DeepClone(),
             ["alarms"] = _alarms.ToJsonArray(),
             ["events"] = _activity.ToJsonArray(),
         };
+    }
+
+    // MARK: Water reminder
+
+    /// The pet page does the thirsting. Every few seconds it is told whether the reminder is on
+    /// and whether the person is at the computer, which is all it needs to keep time.
+    private void StartWater()
+    {
+        WaterPresence.Watch();
+        _waterTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        _waterTimer.Tick += (_, _) => PushWater();
+        _waterTimer.Start();
+        PushWater();
+    }
+
+    private void PushWater()
+    {
+        var presence = WaterPresence.Current();
+        _petWindow.SetWater(new JsonObject
+        {
+            ["on"] = _water.IsOn,
+            ["minutes"] = _water.Minutes,
+            ["active"] = presence.Active && _water.IsWorkTime(DateTime.Now),
+            ["away"] = presence.Away,
+        });
     }
 
     private void RingAlarm(Alarm alarm)
@@ -224,15 +255,18 @@ sealed class AppController : IDisposable
             case "reset": ResetAction(); break;
             case "watchFolder": WatchFolder(); break;
             case "bringHere": _petWindow.BringHere(); break;
+            case "water:drank": _petWindow.Drank(); break;
             case "repo": Process_OpenUrl("https://github.com/jadhavgaurav/bitling"); break;
             case "quit": Application.Current.Shutdown(); break;
             default:
                 if (action.StartsWith("size:") && double.TryParse(action[5..], out var scale)) _petWindow.ApplyPetSize(scale);
                 else if (action.StartsWith("pet:")) _petWindow.SetSpecies(action[4..]);
+                else if (action.StartsWith("water:") && _water.Apply(action[6..])) { _water.Save(); PushWater(); }
                 else if (action.StartsWith("shenron:")) DispatchShenronAction(action);
                 else if (action.StartsWith("goku:")) DispatchGokuAction(action);
                 else if (action.StartsWith("thor:")) DispatchThorAction(action);
                 else if (action.StartsWith("mario:")) DispatchMarioAction(action);
+                else if (action.StartsWith("olaf:")) { DispatchOlafAction(action); return; }
                 break;
         }
         _panel.Refresh();
@@ -306,6 +340,47 @@ sealed class AppController : IDisposable
         else if (sub == "stage" && int.TryParse(val, out var stage))
         {
             _petWindow.MarioForceStage(stage);
+        }
+    }
+
+    // "olaf:<action>", "olaf:action:<name>", "olaf:christmasMode:<0|1|true|false|on|off>",
+    // or "olaf:<setting>:<value>". Mirrors main.swift's allow-listed `olaf:` handler.
+    private void DispatchOlafAction(string action)
+    {
+        var parts = action.Split(':');
+        var allowedActions = new HashSet<string>
+        {
+            "hug", "sneeze", "headpop", "snowball", "blizzard", "summer", "sprinkle", "dance", "nextGag",
+        };
+        var allowedSettings = new HashSet<string>
+        {
+            "size", "snowIntensity", "sprinkleRate", "speed", "attackFreq", "animIntensity",
+            "christmasOutfit", "screenSnow", "personalFlurry",
+        };
+        if (parts.Length == 2)
+        {
+            if (allowedActions.Contains(parts[1])) _petWindow.OlafAction(parts[1]);
+        }
+        else if (parts.Length == 3)
+        {
+            var sub = parts[1];
+            var val = parts[2];
+            if (sub == "action")
+            {
+                if (allowedActions.Contains(val)) _petWindow.OlafAction(val);
+            }
+            else if (sub == "christmasMode")
+            {
+                if (val is "1" or "true" or "on") _petWindow.OlafSetting("christmasMode", true);
+                else if (val is "0" or "false" or "off") _petWindow.OlafSetting("christmasMode", false);
+            }
+            else if (allowedSettings.Contains(sub)
+                && val == val.Trim()
+                && double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value)
+                && double.IsFinite(value))
+            {
+                _petWindow.OlafSetting(sub, value);
+            }
         }
     }
 
@@ -469,6 +544,7 @@ sealed class AppController : IDisposable
         Add("Feed", (_, _) => _petWindow.FeedAction(), enabled: snap.Hatched && !snap.Asleep);
         Add("Debug bugs", (_, _) => _petWindow.PlayAction(), enabled: snap.Hatched && !snap.Asleep);
         Add(snap.Asleep ? "Wake" : "Sleep", (_, _) => _petWindow.SleepAction(), enabled: snap.Hatched);
+        Add("I drank water", (_, _) => _petWindow.Drank(), enabled: snap.Hatched);
         _menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         Add(_petWindow.IsVisible ? "Hide pet" : "Show pet", (_, _) => _petWindow.ToggleShown());
         Add("Bring pet to this screen", (_, _) => _petWindow.BringHere());
@@ -534,6 +610,7 @@ sealed class AppController : IDisposable
     public void Dispose()
     {
         _panelRefreshTimer?.Stop();
+        _waterTimer?.Stop();
         _alarmFlash.Close();
         _alarms.Dispose();
         _system.Dispose();

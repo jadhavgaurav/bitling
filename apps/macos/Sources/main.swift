@@ -140,6 +140,7 @@ struct PetSnapshot {
     var goku: [String: Any] = [:]
     var thor: [String: Any] = [:]
     var mario: [String: Any] = [:]
+    var olaf: [String: Any] = [:]
 
     init() {}
 
@@ -175,6 +176,9 @@ struct PetSnapshot {
         if let values = message["mario"] as? [String: Any] {
             mario = values
         }
+        if let values = message["olaf"] as? [String: Any] {
+            olaf = values
+        }
     }
 }
 
@@ -200,6 +204,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private let usageCPUItem = NSMenuItem(title: "CPU: measuring…", action: nil, keyEquivalent: "")
     private let usageRAMItem = NSMenuItem(title: "Memory: measuring…", action: nil, keyEquivalent: "")
     private let usageDiskItem = NSMenuItem(title: "Disk: measuring…", action: nil, keyEquivalent: "")
+    private let usageTempItem = NSMenuItem(title: "Temperature: measuring…", action: nil, keyEquivalent: "")
+    private let usageGPUItem = NSMenuItem(title: "GPU: measuring…", action: nil, keyEquivalent: "")
+    private let usageNetItem = NSMenuItem(title: "Network: measuring…", action: nil, keyEquivalent: "")
+    private var statusBarStats = StatusBarStat.saved()
     private let claudeSignInItem = NSMenuItem(title: "Sign in to Claude Code…", action: nil, keyEquivalent: "")
     private let petHudItem = NSMenuItem(title: "Show usage above the pet", action: nil, keyEquivalent: "")
     private var petUsageHud = UserDefaults.standard.object(forKey: "petUsageHud") as? Bool ?? false
@@ -207,6 +215,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private let panel = ControlPanel()
     private let alarms = AlarmCenter()
     private let alarmFlash = AlarmFlash()
+    private var water = WaterSettings.load()
+    private var waterTimer: Timer?
+    private let drankWaterItem = NSMenuItem(title: "I drank water", action: nil, keyEquivalent: "")
     private var dockIconEnabled = UserDefaults.standard.object(forKey: dockIconDefaultsKey) as? Bool ?? true
     private let activity = ActivityLog()
     private var swarmEnabled = UserDefaults.standard.object(forKey: "swarmOnDesktop") as? Bool ?? true
@@ -338,6 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             self?.panel.refresh()
         }
         alarms.start()
+        startWater()
         timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer!, forMode: .common)
         NotificationCenter.default.addObserver(
@@ -572,6 +584,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pageReady = true
+        pushWater()
         renderQuota()
         renderFloor()
         renderHudSwitch()
@@ -584,9 +597,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let json = body["json"] as? String { UserDefaults.standard.set(json, forKey: stateDefaultsKey) }
         case "state":
             if let snap = PetSnapshot(message: body) {
+                let prevSpecies = snapshot.species
                 snapshot = snap
-                applyDesktopStage((snap.species == "dragon" || snap.species == "spiderman") && snap.hatched)
+                applyDesktopStage((snap.species == "dragon" || snap.species == "spiderman" || snap.species == "olaf") && snap.hatched)
                 applyLocomotion(snap.locomotion == "float")
+                if snap.species != prevSpecies { panel.refresh() }
             }
         case "walk":
             let direction = (body["dir"] as? Double ?? 1) < 0 ? CGFloat(-1) : CGFloat(1)
@@ -775,6 +790,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 "goku": snapshot.goku,
                 "thor": snapshot.thor,
                 "mario": snapshot.mario,
+                "olaf": snapshot.olaf,
             ],
             "today": [
                 "commits": git.commitsToday, "pushes": git.pushesToday,
@@ -796,11 +812,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 "swarm": swarmEnabled,
                 "showClaudeQuota": showClaudeQuota,
                 "showCodexQuota": showCodexQuota,
+                "statusBar": Dictionary(uniqueKeysWithValues: StatusBarStat.allCases.map { ($0.rawValue, statusBarStats.contains($0)) }),
                 "claudeLiveUsage": claudeLiveUsage,
                 "codexLiveUsage": codexLiveUsage,
                 "petVisible": window.isVisible,
                 "size": Double(petSizeScale),
                 "dock": dockIconEnabled,
+                "water": water.panelDictionary,
                 "version": version,
             ],
             "species": speciesCatalogue,
@@ -822,6 +840,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
         js("petNative.speak(\(jsString(alarm.label)))")
     }
+
+    // MARK: Water reminder
+
+    /// The pet page does the thirsting. Every few seconds it is told whether the reminder is on
+    /// and whether the person is at the computer, which is all it needs to keep time.
+    private func startWater() {
+        let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in self?.pushWater() }
+        RunLoop.main.add(timer, forMode: .common)
+        waterTimer = timer
+        pushWater()
+    }
+
+    private func pushWater() {
+        let presence = WaterPresence.state(idle: WaterPresence.idleSeconds(), locked: WaterPresence.screenIsLocked())
+        let message: [String: Any] = [
+            "on": water.isOn,
+            "minutes": water.minutes,
+            "active": presence.active && water.isWorkTime(Date()),
+            "away": presence.away,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: message),
+              let json = String(data: data, encoding: .utf8) else { return }
+        js("petNative.water(\(json))")
+    }
+
+    private func drankWater() {
+        js("petNative.drank()")
+    }
+
+    @objc private func drankWaterFromMenu() { drankWater() }
 
     private func handlePanelAction(_ action: String) {
         switch action {
@@ -853,6 +901,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             UserDefaults.standard.set(showCodexQuota, forKey: "showCodexQuota")
             renderQuota()
         case "hide": toggleShown()
+        case "water:drank": drankWater()
+        case _ where action.hasPrefix("water:"):
+            guard water.apply(String(action.dropFirst(6))) else { return }
+            water.save()
+            pushWater()
+            panel.refresh()
+        case _ where action.hasPrefix("statbar:"):
+            guard let stat = StatusBarStat(rawValue: String(action.dropFirst(8))) else { return }
+            let shown = !statusBarStats.contains(stat)
+            if shown { statusBarStats.insert(stat) } else { statusBarStats.remove(stat) }
+            stat.save(shown)
+            renderUsageStatus()
         case _ where action.hasPrefix("size:"):
             applyPetSize(CGFloat(Double(action.dropFirst(5)) ?? 1))
         case _ where action.hasPrefix("shenron:"):
@@ -916,6 +976,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                     js("petNative.thorSetting(\(jsString(sub)), \(d))")
                 }
             }
+        case _ where action.hasPrefix("olaf:"):
+            let parts = action.split(separator: ":", omittingEmptySubsequences: false)
+            let allowedActions = Set(["hug", "sneeze", "headpop", "snowball", "blizzard", "summer", "sprinkle", "dance", "nextGag"])
+            let allowedSettings = Set(["size", "snowIntensity", "sprinkleRate", "speed", "attackFreq", "animIntensity", "christmasOutfit", "screenSnow", "personalFlurry"])
+            if parts.count == 2 {
+                let sub = String(parts[1])
+                guard allowedActions.contains(sub) else { return }
+                js("petNative.olafAction(\(jsString(sub)))")
+                return
+            } else if parts.count == 3 {
+                let sub = String(parts[1])
+                let val = String(parts[2])
+                if sub == "action" {
+                    guard allowedActions.contains(val) else { return }
+                    js("petNative.olafAction(\(jsString(val)))")
+                    return
+                } else if sub == "christmasMode" {
+                    guard val == "1" || val == "0" || val == "true" || val == "false" || val == "on" || val == "off" else { return }
+                    let on = (val == "1" || val == "true" || val == "on") ? "true" : "false"
+                    js("petNative.olafSetting('christmasMode', \(on))")
+                    return
+                } else if allowedSettings.contains(sub), let d = Double(val), d.isFinite {
+                    js("petNative.olafSetting(\(jsString(sub)), \(d))")
+                    return
+                }
+            }
+            return
         case _ where action.hasPrefix("mario:"):
             let parts = action.split(separator: ":", omittingEmptySubsequences: false)
             if parts.count >= 3 {
@@ -1102,7 +1189,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.toolTip = "Claude usage, CPU and memory"
         usageMenu.autoenablesItems = false
-        for entry in [usageClaudeItem, usageCodexItem, usageCPUItem, usageRAMItem, usageDiskItem] {
+        for entry in [usageClaudeItem, usageCodexItem, usageCPUItem, usageTempItem, usageGPUItem,
+                      usageRAMItem, usageDiskItem, usageNetItem] {
             entry.isEnabled = false
             usageMenu.addItem(entry)
         }
@@ -1111,6 +1199,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         claudeSignInItem.action = #selector(signInToClaude)
         claudeSignInItem.isHidden = true
         usageMenu.addItem(claudeSignInItem)
+        drankWaterItem.target = self
+        drankWaterItem.action = #selector(drankWaterFromMenu)
+        usageMenu.addItem(drankWaterItem)
         petHudItem.target = self
         petHudItem.action = #selector(togglePetUsageHud)
         petHudItem.state = petUsageHud ? .on : .off
@@ -1129,32 +1220,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let title = NSMutableAttributedString()
         // A stale figure is the last one that worked, so it is dimmed and marked "~" rather than
         // coloured as if it were current.
-        func append(_ name: String, _ percent: Double?, stale: Bool = false) {
+        let dimmed = NSColor.labelColor.withAlphaComponent(0.5)
+        func separate() {
             if title.length > 0 { title.append(NSAttributedString(string: "  ", attributes: labelAttributes)) }
+        }
+        func appendValue(_ name: String, _ value: String, _ color: NSColor) {
+            separate()
             title.append(NSAttributedString(string: "\(name) ", attributes: labelAttributes))
-            let shown = percent.map { Int($0.rounded()) }
-            let color = stale ? NSColor.labelColor.withAlphaComponent(0.5)
-                : shown.map { UsageColor.color(for: Double($0)) } ?? NSColor.labelColor.withAlphaComponent(0.5)
-            title.append(NSAttributedString(string: shown.map { "\(stale ? "~" : "")\($0)%" } ?? "--", attributes: [
+            title.append(NSAttributedString(string: value, attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
                 .foregroundColor: color,
             ]))
+        }
+        func append(_ name: String, _ percent: Double?, stale: Bool = false) {
+            let shown = percent.map { Int($0.rounded()) }
+            let color = stale ? dimmed : shown.map { UsageColor.color(for: Double($0)) } ?? dimmed
+            appendValue(name, shown.map { "\(stale ? "~" : "")\($0)%" } ?? "--", color)
         }
         let data = quota.latestData
         let claudeWeek = data?.claude.weekly
         let claudeStale = claudeWeek?.isStale() ?? false
         // Signed out, an old figure from the desktop app's history says nothing: ask for the sign-in.
         let signedOut = data?.claude.liveStatus == LiveFailure.signedOut.message
-        if showClaudeQuota {
-            if signedOut && (claudeWeek == nil || claudeStale) {
-                title.append(NSAttributedString(string: "Claude sign in", attributes: labelAttributes))
-            } else {
-                append("Claude", claudeWeek?.usedPercent, stale: claudeStale)
+        for stat in StatusBarStat.allCases where statusBarStats.contains(stat) {
+            switch stat {
+            case .claude:
+                guard showClaudeQuota else { break }
+                if signedOut && (claudeWeek == nil || claudeStale) {
+                    separate()
+                    title.append(NSAttributedString(string: "Claude sign in", attributes: labelAttributes))
+                } else {
+                    append("Claude", claudeWeek?.usedPercent, stale: claudeStale)
+                }
+            case .codex:
+                guard showCodexQuota else { break }
+                let week = data?.codex.weekly
+                append("Codex", week?.usedPercent, stale: week?.isStale() ?? false)
+            case .cpu: append("CPU", latestSystem?.cpu)
+            case .temp:
+                // A Mac with no readable sensor gets no temperature rather than a permanent "--".
+                guard let celsius = latestSystem?.temperature else { break }
+                appendValue("Temp", "\(Int(celsius.rounded()))°", UsageColor.color(for: UsageColor.load(forCelsius: celsius)))
+            case .gpu: append("GPU", latestSystem?.gpu)
+            case .ram: append("RAM", latestSystem?.memory)
+            case .disk: append("Disk", latestSystem?.disk)
+            case .net:
+                guard let down = latestSystem?.download, let up = latestSystem?.upload else { break }
+                appendValue("Net", "↓\(NetworkRate.text(down)) ↑\(NetworkRate.text(up))", NSColor.labelColor)
             }
         }
-        append("CPU", latestSystem?.cpu)
-        append("RAM", latestSystem?.memory)
-        append("Disk", latestSystem?.disk)
+        // With every stat switched off there is nothing to show; the switches stay in the control room.
+        usageStatusItem?.isVisible = title.length > 0
         if !button.attributedTitle.isEqual(to: title) { button.attributedTitle = title }
 
         if let data {
@@ -1166,8 +1282,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             usageClaudeItem.title = claudeLine
             usageCodexItem.title = quotaSummary("Codex", data.codex)
         }
-        button.toolTip = claudeStale ? "Claude's figure is the last one read, not live. CPU and memory are live."
-            : "Claude usage, CPU and memory"
+        button.toolTip = claudeStale ? "Claude's figure is the last one read, not live. The rest is live."
+            : "Usage and system stats"
         claudeSignInItem.isHidden = !(showClaudeQuota && signedOut)
         usageClaudeItem.isHidden = !showClaudeQuota
         usageCodexItem.isHidden = !showCodexQuota
@@ -1177,6 +1293,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let free = latestSystem?.diskFreeBytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "?"
             return "Disk: \(Int(percent.rounded()))% full, \(free) free"
         } ?? "Disk: measuring…"
+        usageTempItem.title = latestSystem?.temperature.map { "Temperature: \(Int($0.rounded())) °C" }
+            ?? "Temperature: not available"
+        usageGPUItem.title = latestSystem?.gpu.map { "GPU: \(Int($0.rounded()))% used" } ?? "GPU: not available"
+        usageNetItem.title = latestSystem?.download.flatMap { down in
+            latestSystem?.upload.map { "Network: \(NetworkRate.text(down))B/s down, \(NetworkRate.text($0))B/s up" }
+        } ?? "Network: measuring…"
     }
 
     /// `claude auth login` asks questions and opens the browser, so it runs in a Terminal window.
@@ -1424,6 +1546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if snapshot.species == "spiderman" { sendSpideyRooftops() }
         } else {
             window.onStageDrag = nil
+            window.ignoresMouseEvents = false
             let previous = ordinaryPetFrame ?? NSRect(origin: visible.origin, size: petWindowSize)
             let origin = PetWindow.clamped(previous.origin, in: visible, size: petWindowSize)
             window.setFrame(NSRect(origin: origin, size: petWindowSize), display: true)
@@ -1971,6 +2094,14 @@ enum ClaudeHooks {
         settings["hooks"] = hooks
         try save(settings)
     }
+}
+
+// An app opened from Finder may hold only 256 files at once, and every git, gh or Codex process it
+// runs needs several; running out for a moment crashed the usage check.
+var fileLimit = rlimit()
+if getrlimit(RLIMIT_NOFILE, &fileLimit) == 0, fileLimit.rlim_cur < 4096 {
+    fileLimit.rlim_cur = min(4096, fileLimit.rlim_max)
+    setrlimit(RLIMIT_NOFILE, &fileLimit)
 }
 
 let app = NSApplication.shared

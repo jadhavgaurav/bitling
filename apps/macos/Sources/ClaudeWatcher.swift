@@ -79,7 +79,9 @@ final class ClaudeWatcher {
     func start() {
         started = Date()
         queue.async { self.scan() }
-        scanTimer = Timer(timeInterval: 10.0, repeats: true) { [weak self] _ in self?.queue.async { self?.scan() } }
+        // Walking every project folder is the costly part (thousands of session files), and a new
+        // session is read from its first line either way, so looking every 30 seconds loses nothing.
+        scanTimer = Timer(timeInterval: 30.0, repeats: true) { [weak self] _ in self?.queue.async { self?.scan() } }
         pollTimer = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in self?.queue.async { self?.poll() } }
         for timer in [scanTimer!, pollTimer!] { RunLoop.main.add(timer, forMode: .common) }
     }
@@ -87,7 +89,8 @@ final class ClaudeWatcher {
     // MARK: Discovery
 
     private func fileSize(_ url: URL) -> UInt64 {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? UInt64) ?? 0
+        var info = stat()
+        return stat(url.path, &info) == 0 ? UInt64(info.st_size) : 0
     }
 
     private func scan() {
@@ -135,8 +138,11 @@ final class ClaudeWatcher {
 
     private func poll() {
         let now = Date()
-        for (key, var session) in sessions {
+        for key in Array(sessions.keys) {
+            guard var session = sessions[key] else { continue }
             let size = fileSize(session.file)
+            // Nothing new and nobody to call idle: leave the session as it is.
+            if size == session.offset, !session.working || session.idleReported { continue }
             if size < session.offset { session.offset = size }
             if size > session.offset {
                 let text = readTail(session.file, from: session.offset)

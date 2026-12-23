@@ -7,7 +7,7 @@ import { PetModal } from "@/components/PetModal";
 import { Toast } from "@/components/Toast";
 
 const FILTERS = [
-  { id: "all", label: "All Pets (11)" },
+  { id: "all", label: `All Pets (${PETS_DATA.length})` },
   { id: "originals", label: "Bitling Originals" },
   { id: "anime", label: "Anime & Manga" },
   { id: "heroes", label: "Superheroes" },
@@ -84,8 +84,6 @@ bitling say "lunch?"    # Make your pet speak a speech bubble`}</code>
     ),
   },
 ];
-
-const QUICK_BAR_IDS = ["mario", "goku", "pikachu", "ronaldo", "spiderman", "ironman", "thor", "naruto", "kaiju", "robot", "dragon", "fizz", "tock", "bramble", "cinder", "marrow", "pip", "tarn", "koji", "rivet", "skein", "moth", "dash"];
 
 const SIM_ACTION_MESSAGES: Record<string, string> = {
   commit: "Fired event: git commit (catching node & eating)",
@@ -395,8 +393,8 @@ export default function Home() {
             <span className="section-pill">Interactive Stage</span>
             <h2 className="section-title">Play With Bitling In Your Browser</h2>
             <p className="section-subtitle">
-              No install or signup required. Click to pat, drag to throw with ram-air parafoils, switch between 11
-              species, and fire real developer events!
+              No install or signup required. Click to pat, drag to throw with ram-air parafoils, switch between{" "}
+              {PETS_DATA.length} species, and fire real developer events!
             </p>
           </div>
 
@@ -420,14 +418,13 @@ export default function Home() {
             </div>
 
             <div className="pet-quick-bar">
-              {QUICK_BAR_IDS.map((id) => {
-                const pet = PETS_DATA.find((p) => p.id === id)!;
+              {PETS_DATA.map((pet) => {
                 return (
                   <button
-                    key={id}
+                    key={pet.id}
                     type="button"
-                    className={`quick-pet-btn${activePetId === id ? " active" : ""}`}
-                    onClick={() => switchSimulatorPet(id)}
+                    className={`quick-pet-btn${activePetId === pet.id ? " active" : ""}`}
+                    onClick={() => switchSimulatorPet(pet.id)}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={pet.avatar} alt={pet.name} />
@@ -490,7 +487,7 @@ export default function Home() {
             <span className="section-pill">The Companion Roster</span>
             <h2 className="section-title">Adopt Your Desktop Companion</h2>
             <p className="section-subtitle">
-              11 unique species with distinct walk cycles, attack animations, sound effects, and commit-based
+              {PETS_DATA.length} unique species with distinct walk cycles, attack animations, sound effects, and commit-based
               evolution.
             </p>
           </div>

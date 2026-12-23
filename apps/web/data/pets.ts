@@ -334,6 +334,35 @@ export const PETS_DATA: Pet[] = [
     ],
   },
   {
+    id: "olaf",
+    name: "Olaf",
+    title: "The Snowman",
+    species: "Flying Snowman",
+    kind: "floater",
+    categories: ["floaters"],
+    accent: "#0284C7",
+    accentLight: "#E0F2FE",
+    avatar: "/avatars/olaf.png",
+    blurb:
+      "A cheerful snowman who drifts around your screen, leaves a trail of snow and reacts when your mouse comes near.",
+    attack: {
+      name: "Snowball & Blizzard",
+      desc: "Lobs snowballs at small bugs and throws a whole blizzard of them at a boss bug.",
+      icon: "❄️",
+    },
+    evolution: "Grows from a small snowman to a full-size one as you look after it",
+    quotes: [
+      "Snowball direct hit!",
+      "Careful, my carrot is extra wiggly today!",
+      "All green! Like a Christmas tree!",
+    ],
+    features: [
+      "Pops its head off or plays another gag when you pet it",
+      "Can wear a Santa hat and scarf, and bring its own snow cloud",
+      "Starts to melt when it is time for you to drink water",
+    ],
+  },
+  {
     id: "fizz",
     name: "Fizz",
     title: "The Storm Gecko",

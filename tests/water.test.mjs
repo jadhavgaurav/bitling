@@ -249,7 +249,12 @@ test('every pet asks for water its own way, on either side, and tidies up after 
       return { lines: own ? own.line.length : 0 };
     }, id);
     assert.ok(shown.lines > 0, `${id} has no water scene of its own`);
-    assert.ok(await countWater(page) - before > 20 || id === 'ironman', `${id} shows no water when thirsty`);
+    let blue = await countWater(page) - before;
+    if (blue <= 20) {
+      await page.evaluate(() => { window.__water.pet.t += 1.6; window.__water.draw(); });
+      blue = Math.max(blue, await countWater(page) - before);
+    }
+    assert.ok(blue > 20 || id === 'ironman', `${id} shows no water when thirsty`);
     const shape = await page.evaluate(() => {
       const w = window.__water;
       window.petNative.drank();

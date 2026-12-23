@@ -84,6 +84,35 @@ private final class LabelCache {
     }
 }
 
+/// Thrown attacks of the original pets. Raw values are the `style` the page sends with a zap.
+private enum PetShot: String {
+    case gear, seedpod, ember, bubble, dart, thunderring, windpalm, hotbolt, ribbon, paperstar, volley
+
+    var spins: Bool { self == .gear || self == .seedpod || self == .paperstar || self == .volley }
+    /// Only the ember and hotbolt leave a scorch mark behind.
+    var burns: Bool { self == .ember || self == .hotbolt }
+
+    /// Fill, accent and outline, the same values as the pet that throws it.
+    var colors: (CGColor, CGColor, CGColor) {
+        func rgb(_ hex: Int, _ alpha: CGFloat = 1) -> CGColor {
+            CGColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+        }
+        switch self {
+        case .gear: return (rgb(0xdba63e), rgb(0xad7a2b), rgb(0x33261f))
+        case .seedpod: return (rgb(0x4a7a3a), rgb(0xf6c94f), rgb(0x28332b))
+        case .ember: return (rgb(0x4b4753), rgb(0xf07f34), rgb(0x1d1a22))
+        case .bubble: return (rgb(0xbee2ee, 0.62), rgb(0xf6fbfa), rgb(0x1f3242))
+        case .dart: return (rgb(0xf4f6f5), rgb(0xd3dce2), rgb(0x2c3a4d))
+        case .thunderring: return (rgb(0x78b7e8), rgb(0xf5d263), rgb(0x1e2833))
+        case .windpalm: return (rgb(0xb8e0d8), rgb(0x6aaea3), rgb(0x2c1e2e))
+        case .hotbolt: return (rgb(0xf07f34), rgb(0xffd36b), rgb(0x1b2621))
+        case .ribbon: return (rgb(0xd9534f), rgb(0xd9a536), rgb(0x1e1c24))
+        case .paperstar: return (rgb(0xece6f2), rgb(0x9b86ad), rgb(0x221c2c))
+        case .volley: return (rgb(0xf4f6f2), rgb(0x2b3238), rgb(0x1a282c))
+        }
+    }
+}
+
 final class OverlayView: NSView {
     private let labels = LabelCache()
     var beetles: [Beetle] = []
@@ -154,6 +183,7 @@ final class OverlayView: NSView {
         if b.style == "stomp" { drawMarioStomp(ctx, b); return }
         if b.style == "snowball" { drawOlafSnowball(ctx, b, barrage: false); return }
         if b.style == "blizzard" { drawOlafSnowball(ctx, b, barrage: true); return }
+        if let shot = PetShot(rawValue: b.style) { drawPetShot(ctx, b, shot); return }
         let k = max(0, min(1, b.life / 0.2))
         ctx.saveGState()
         ctx.setBlendMode(.plusLighter)
@@ -656,6 +686,123 @@ final class OverlayView: NSView {
             }
         }
         ctx.restoreGState()
+    }
+
+    /// What Tock, Bramble, Cinder, Marrow and Pip throw. Matches the shapes in bitling.html:
+    /// the thing arcs over, then breaks into pieces where it lands.
+    private func drawPetShot(_ ctx: CGContext, _ b: Beam, _ shot: PetShot) {
+        let progress = 1 - max(0, min(1, b.life / 0.35))
+        let go = min(1, progress / 0.6), burst = max(0, (progress - 0.6) / 0.4)
+        let dx = b.to.x - b.from.x, dy = b.to.y - b.from.y
+        let arch = min(60, max(18, hypot(dx, dy) * 0.16))
+        let (fill, accent, ink) = shot.colors
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.setLineJoin(.round)
+        ctx.setLineCap(.round)
+        ctx.setStrokeColor(ink)
+        ctx.setLineWidth(2)
+        if go < 1 {
+            ctx.translateBy(x: b.from.x + dx * go, y: b.from.y + dy * go + sin(go * .pi) * arch)
+            // Spinners turn; the ember and the dart point where they are heading.
+            ctx.rotate(by: shot.spins ? -go * 9 : atan2(dy + cos(go * .pi) * .pi * arch, dx))
+            drawPetShotBody(ctx, shot, fill: fill, accent: accent)
+            return
+        }
+        ctx.setAlpha(1 - burst * burst)
+        for i in 0..<8 {
+            let angle = CGFloat(i) / 8 * .pi * 2 + 0.4
+            let reach = (8 + 24 * burst) * (i % 2 == 0 ? 1 : 0.65), size = 4.5 * (1 - 0.6 * burst)
+            ctx.setFillColor(i % 2 == 0 ? fill : accent)
+            ctx.addEllipse(in: CGRect(x: b.to.x + cos(angle) * reach - size, y: b.to.y + sin(angle) * reach - size, width: size * 2, height: size * 2))
+            ctx.drawPath(using: .fillStroke)
+        }
+    }
+
+    private func drawPetShotBody(_ ctx: CGContext, _ shot: PetShot, fill: CGColor, accent: CGColor) {
+        func polygon(_ points: [CGPoint], _ color: CGColor) {
+            ctx.setFillColor(color)
+            ctx.addLines(between: points)
+            ctx.closePath()
+            ctx.drawPath(using: .fillStroke)
+        }
+        func disc(_ radius: CGFloat, _ color: CGColor) {
+            ctx.setFillColor(color)
+            ctx.addEllipse(in: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))
+            ctx.drawPath(using: .fillStroke)
+        }
+        func spiked(_ steps: Int, _ radius: (Int) -> CGFloat) -> [CGPoint] {
+            (0..<steps).map { i in
+                let angle = CGFloat(i) / CGFloat(steps) * .pi * 2
+                return CGPoint(x: cos(angle) * radius(i), y: sin(angle) * radius(i))
+            }
+        }
+        switch shot {
+        case .gear:
+            polygon(spiked(32) { $0 % 4 < 2 ? 13 : 9.5 }, fill)
+            disc(3.5, accent)
+        case .seedpod:
+            polygon(spiked(16) { $0 % 2 == 0 ? 13 : 7.5 }, fill)
+            disc(4.5, accent)
+        case .ember:
+            polygon([CGPoint(x: 2, y: 8), CGPoint(x: -14, y: 5), CGPoint(x: -26, y: 1), CGPoint(x: -15, y: -3), CGPoint(x: 2, y: -8)], accent)
+            polygon([CGPoint(x: -7, y: 5), CGPoint(x: 1, y: 9), CGPoint(x: 9, y: 4), CGPoint(x: 8, y: -5), CGPoint(x: 0, y: -9), CGPoint(x: -8, y: -4)], fill)
+        case .bubble:
+            disc(12, fill)
+            ctx.setStrokeColor(accent)
+            ctx.addArc(center: .zero, radius: 7.5, startAngle: 1.7, endAngle: 2.9, clockwise: false)
+            ctx.strokePath()
+        case .dart:
+            polygon([CGPoint(x: 19, y: 0), CGPoint(x: -15, y: 9), CGPoint(x: -9, y: 0)], fill)
+            polygon([CGPoint(x: 19, y: 0), CGPoint(x: -9, y: 0), CGPoint(x: -15, y: -7)], accent)
+        case .thunderring:
+            ctx.setLineWidth(5.5)
+            ctx.addEllipse(in: CGRect(x: -7, y: -13, width: 14, height: 26))
+            ctx.strokePath()
+            ctx.setStrokeColor(fill)
+            ctx.setLineWidth(3)
+            ctx.addEllipse(in: CGRect(x: -7, y: -13, width: 14, height: 26))
+            ctx.strokePath()
+            ctx.setStrokeColor(accent)
+            ctx.setLineWidth(2)
+            ctx.addEllipse(in: CGRect(x: -4, y: -8, width: 8, height: 16))
+            ctx.strokePath()
+        case .windpalm:
+            ctx.setLineWidth(6)
+            ctx.addArc(center: CGPoint(x: -8, y: 0), radius: 14, startAngle: -0.9, endAngle: 0.9, clockwise: false)
+            ctx.strokePath()
+            ctx.setStrokeColor(fill)
+            ctx.setLineWidth(3.5)
+            ctx.addArc(center: CGPoint(x: -8, y: 0), radius: 14, startAngle: -0.9, endAngle: 0.9, clockwise: false)
+            ctx.strokePath()
+            ctx.setStrokeColor(accent)
+            ctx.setLineWidth(2)
+            ctx.addArc(center: CGPoint(x: -12, y: 0), radius: 10, startAngle: -0.75, endAngle: 0.75, clockwise: false)
+            ctx.strokePath()
+        case .hotbolt:
+            polygon([CGPoint(x: -13, y: -4), CGPoint(x: 9, y: -4), CGPoint(x: 16, y: 0), CGPoint(x: 9, y: 4), CGPoint(x: -13, y: 4)], fill)
+            polygon([CGPoint(x: -15, y: -7), CGPoint(x: -9, y: -7), CGPoint(x: -9, y: 7), CGPoint(x: -15, y: 7)], accent)
+        case .ribbon:
+            ctx.setLineWidth(6.5)
+            ctx.move(to: CGPoint(x: -18, y: -3))
+            ctx.addQuadCurve(to: CGPoint(x: 16, y: 2), control: CGPoint(x: 0, y: 12))
+            ctx.strokePath()
+            ctx.setStrokeColor(fill)
+            ctx.setLineWidth(3.5)
+            ctx.move(to: CGPoint(x: -18, y: -3))
+            ctx.addQuadCurve(to: CGPoint(x: 16, y: 2), control: CGPoint(x: 0, y: 12))
+            ctx.strokePath()
+            disc(3.5, accent)
+        case .paperstar:
+            polygon([
+                CGPoint(x: 0, y: -14), CGPoint(x: 4, y: -4), CGPoint(x: 14, y: 0), CGPoint(x: 4, y: 4),
+                CGPoint(x: 0, y: 14), CGPoint(x: -4, y: 4), CGPoint(x: -14, y: 0), CGPoint(x: -4, y: -4),
+            ], fill)
+            disc(3, accent)
+        case .volley:
+            disc(11.5, fill)
+            polygon([CGPoint(x: 0, y: -5), CGPoint(x: 5, y: -1), CGPoint(x: 3, y: 4), CGPoint(x: -3, y: 4), CGPoint(x: -5, y: -1)], accent)
+        }
     }
 
     /// Super Mario's Bouncing Fireball: rotating 8-bit fireball orb with fiery trail and retro pixel burst at target
@@ -1393,7 +1540,7 @@ final class Overlay {
     func fire(at id: Int, fromEyes eyes: [CGPoint], style: String = "beam") -> Bool {
         guard let index = view.beetles.firstIndex(where: { $0.id == id && $0.alive }) else { return false }
         let target = CGPoint(x: view.beetles[index].x, y: view.beetles[index].y)
-        let beamLife: CGFloat = (style == "kamehameha" || style == "unibeam" || style == "rasenshuriken" || style == "siuuu" || style == "fireball" || style == "snowball") ? 0.35 : (style == "blizzard" ? 0.42 : 0.2)
+        let beamLife: CGFloat = (style == "kamehameha" || style == "unibeam" || style == "rasenshuriken" || style == "siuuu" || style == "fireball" || style == "snowball" || PetShot(rawValue: style) != nil) ? 0.35 : (style == "blizzard" ? 0.42 : 0.2)
         for eye in eyes {
             view.beams.append(Beam(from: screenPoint(eye), to: target, life: beamLife, style: style))
         }
@@ -1402,7 +1549,7 @@ final class Overlay {
         if view.beetles[index].hp <= 0 {
             view.beetles[index].dead = true
             view.beetles[index].dying = 0.5
-            if style != "snowball" && style != "blizzard" {
+            if style != "snowball" && style != "blizzard" && (PetShot(rawValue: style)?.burns ?? true) {
                 view.scorches.append(Scorch(at: target, life: 2.5, big: view.beetles[index].boss))
             }
             onKill?(view.beetles[index])

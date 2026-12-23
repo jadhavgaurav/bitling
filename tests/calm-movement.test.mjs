@@ -18,7 +18,7 @@ test('every pet rests, takes one bounded trip, and rests again', async () => {
     const html = (await readFile(generated, 'utf8')).replace('  // ---------------------------------------------------------------- boot',
       `window.__calm = { pet, state, update, doIdle, handleFlight, release, SPECIES, shenron, ronaldoBall, snack };
   // ---------------------------------------------------------------- boot`);
-    for (const id of ['robot', 'dragon', 'goku', 'pikachu', 'ironman', 'kaiju', 'ronaldo', 'naruto', 'mario']) {
+    for (const id of ['robot', 'dragon', 'goku', 'pikachu', 'ironman', 'kaiju', 'ronaldo', 'naruto', 'mario', 'fizz', 'tock', 'bramble', 'cinder', 'marrow', 'pip']) {
       const page = await browser.newPage({ viewport: { width: id === 'dragon' ? 1440 : 320, height: id === 'dragon' ? 900 : 360 } });
       await page.addInitScript(({ id }) => {
         window.requestAnimationFrame = () => 0;
@@ -89,6 +89,7 @@ test('placement, species switching, busy states and reduced motion preserve quie
         const results = [];
         for (const id of Object.keys(SPECIES)) {
           if (id === 'dragon') continue;
+          const lively = ['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash'].includes(id);
           window.petNative.setSpecies(id);
           if (SPECIES[id].kind === 'float') window.petNative.flight('hover');
           for (const blocker of ['asleep', 'working', 'carried', 'snack']) {
@@ -96,7 +97,7 @@ test('placement, species switching, busy states and reduced motion preserve quie
             pet.carried = blocker === 'carried'; snack.active = blocker === 'snack';
             pet.restUntil = 0; window.__messages.length = 0;
             updateAmbientMovement();
-            results.push({ name: `${id}/${blocker}`, valid: travel() === 0 && pet.restUntil > pet.t + 60 });
+            results.push({ name: `${id}/${blocker}`, valid: travel() === 0 && pet.restUntil > pet.t + (lively ? 8 : 60) });
           }
           state.asleep = false; pet.working = false; pet.carried = false;
           snack.active = true; pet.ambientTravelUntil = pet.t + 8;
@@ -106,7 +107,7 @@ test('placement, species switching, busy states and reduced motion preserve quie
             window.__messages.some(m => m.type === 'rest') && pet.ax === pet.x + 20 });
           snack.active = false; pet.ax = pet.x;
           pet.restUntil = 0; window.petNative.release(); window.__messages.length = 0;
-          for (let i = 0; i < 60; i++) { pet.t += 1; updateAmbientMovement(); doIdle(); }
+          for (let i = 0; i < (lively ? 9 : 60); i++) { pet.t += 1; updateAmbientMovement(); doIdle(); }
           results.push({ name: `${id}/release`, valid: travel() === 0 });
           if (SPECIES[id].kind === 'float') {
             comeDown();
@@ -153,8 +154,57 @@ test('browser pets finish a nearby trip and remain parked, including floating sp
       });
     });
     for (const result of results) {
-      if (result.id !== 'dragon') assert.ok(result.tripDistance > 10 && result.tripDistance <= 200, `${result.id} trip distance ${result.tripDistance}`);
-      if (result.id !== 'dragon') assert.ok(result.restDistance < 1, `${result.id} kept moving after arrival: ${result.restDistance}`);
+      if (result.id !== 'dragon') {
+        const maxDist = ['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash'].includes(result.id) ? 260 : 200;
+        assert.ok(result.tripDistance > 10 && result.tripDistance <= maxDist, `${result.id} trip distance ${result.tripDistance}`);
+        if (!['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash'].includes(result.id)) {
+          assert.ok(result.restDistance < 1, `${result.id} kept moving after arrival: ${result.restDistance}`);
+        }
+      }
     }
   } finally { await browser.close(); }
+});
+
+test('lively new pets roam freely like Olaf and trigger spontaneous actions', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'bitling-lively-'));
+  const browser = await chromium.launch({ channel: process.env.BITLING_BROWSER_CHANNEL || 'chrome' });
+  try {
+    const generated = join(directory, 'pet.html');
+    await run('python3', ['packages/pet-engine/scripts/make_pet_html.py', 'apps/macos/web/bitling.html', generated]);
+    const html = (await readFile(generated, 'utf8')).replace('  // ---------------------------------------------------------------- boot',
+      `window.__lively = { pet, state, update, handleFlight, originalAct, SPECIES, bubble };
+  // ---------------------------------------------------------------- boot`);
+    for (const id of ['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash']) {
+      const page = await browser.newPage({ viewport: { width: 320, height: 360 } });
+      await page.addInitScript(({ id }) => {
+        window.requestAnimationFrame = () => 0;
+        window.__messages = [];
+        window.webkit = { messageHandlers: { pet: { postMessage: message => window.__messages.push(message) } } };
+        window.__petSavedState = JSON.stringify({ species: id, hatched: true, sound: false, born: Date.now(), lastSeen: Date.now(), full: 90, energy: 90, joy: 90 });
+      }, { id });
+      await page.route('**/*', route => route.request().url() === 'http://lively.test/'
+        ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+      await page.goto('http://lively.test/');
+      const res = await page.evaluate(() => {
+        const { state, update, handleFlight, originalAct, SPECIES, bubble } = window.__lively;
+        if (SPECIES[state.species].kind === 'float') handleFlight('hover');
+        bubble.hidden = true;
+        const seen = new Set();
+        for (let i = 0; i < 600; i++) {
+          update(0.05);
+          if (originalAct.kind) seen.add(originalAct.kind);
+        }
+        const moves = window.__messages.filter(m => ['fly', 'walk'].includes(m.type));
+        return { kind: SPECIES[state.species].kind, moves, acts: [...seen] };
+      });
+      assert.ok(res.moves.length >= 1, `${id} should start moving within 30s`);
+      if (res.kind === 'float') {
+        assert.ok(res.moves.every(m => m.type === 'fly' && Number.isFinite(m.x) && Number.isFinite(m.y)), `${id} flies in 2D`);
+      } else {
+        assert.ok(res.moves.every(m => m.type === 'walk' && m.dist >= 140), `${id} walks wide stretches`);
+      }
+      assert.ok(res.acts.length >= 1, `${id} triggers spontaneous idle actions`);
+      await page.close();
+    }
+  } finally { await browser.close(); await rm(directory, { recursive: true, force: true }); }
 });

@@ -605,7 +605,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
         case "walk":
             let direction = (body["dir"] as? Double ?? 1) < 0 ? CGFloat(-1) : CGFloat(1)
-            startWalk(direction: direction)
+            let dist = max(40, min(420, CGFloat(body["dist"] as? Double ?? 96)))
+            startWalk(direction: direction, distance: dist)
         case "rest":
             guard !desktopStage, !dragging, !airborne else { return }
             walkRemaining = 0
@@ -1699,11 +1700,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         js("petNative.flight('thrown')")
     }
 
-    private func startWalk(direction: CGFloat) {
+    private func startWalk(direction: CGFloat, distance: CGFloat = 96) {
         guard !floating else { return }
         guard !dragging, !airborne, flight == .none, walkRemaining <= 0, window.isVisible else { return }
         let visible = screenForWindow().visibleFrame
-        let distance: CGFloat = 96
         var dir = direction
         let target = window.frame.minX + dir * distance
         if target < visible.minX || target + petWindowSize.width > visible.maxX { dir = -dir }

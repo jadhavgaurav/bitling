@@ -8,6 +8,7 @@ import { Toast } from "@/components/Toast";
 
 const FILTERS = [
   { id: "all", label: "All Pets (11)" },
+  { id: "originals", label: "Bitling Originals" },
   { id: "anime", label: "Anime & Manga" },
   { id: "heroes", label: "Superheroes" },
   { id: "gaming", label: "Gaming & Sports" },
@@ -84,7 +85,7 @@ bitling say "lunch?"    # Make your pet speak a speech bubble`}</code>
   },
 ];
 
-const QUICK_BAR_IDS = ["mario", "goku", "pikachu", "ronaldo", "spiderman", "ironman", "thor", "naruto", "kaiju", "robot", "dragon"];
+const QUICK_BAR_IDS = ["mario", "goku", "pikachu", "ronaldo", "spiderman", "ironman", "thor", "naruto", "kaiju", "robot", "dragon", "fizz", "tock", "bramble", "cinder", "marrow", "pip", "tarn", "koji", "rivet", "skein", "moth", "dash"];
 
 const SIM_ACTION_MESSAGES: Record<string, string> = {
   commit: "Fired event: git commit (catching node & eating)",
@@ -314,7 +315,7 @@ export default function Home() {
         <div className={`mobile-nav-panel${mobileNavOpen ? " open" : ""}`}>
           {[
             ["#simulator", "Stage Playground"],
-            ["#pets", "Pet Roster (11 Pets)"],
+            ["#pets", `Pet Roster (${PETS_DATA.length} Pets)`],
             ["#superpowers", "Developer Stack"],
             ["#control-room", "macOS Control Room"],
             ["#sdk", "Build a Pet SDK"],
@@ -345,7 +346,7 @@ export default function Home() {
         <div className="container hero-content">
           <div className="hero-tag">
             <span className="hero-tag-dot" />
-            <span>v2.0 Live • 11 Legendary Pets • 100% Free &amp; Local</span>
+            <span>v2.0 Live • {PETS_DATA.length} Pets • 100% Free &amp; Local</span>
           </div>
 
           <h1 className="hero-title">

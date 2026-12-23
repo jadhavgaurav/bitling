@@ -11,7 +11,6 @@ silently producing a broken pet.
 from __future__ import annotations
 
 import sys
-import base64
 from pathlib import Path
 
 
@@ -23,11 +22,6 @@ def patch(src: str, old: str, new: str) -> str:
 
 def build(source: Path, target: Path) -> None:
     s = source.read_text(encoding="utf-8")
-    asset_root = Path(__file__).resolve().parent.parent.parent.parent / "apps/macos/web/assets"
-    for filename in ("shenron.png", "shenron-head.png", "shenron-body.png", "shenron-limb.png"):
-        asset = asset_root / filename
-        sprite = "data:image/png;base64," + base64.b64encode(asset.read_bytes()).decode("ascii")
-        s = s.replace(f"assets/{filename}", sprite)
 
     # --- state: prefer the host-injected snapshot, mirror saves to the host
     s = patch(
@@ -492,6 +486,7 @@ def build(source: Path, target: Path) -> None:
         "      shenron.nextTurn = 0;\n"
         "      pet.zap = 0; pet.zapCharge = 0; pet.zapAim = null; pet.zapLocal = false; pet.zapStyle = '';\n"
         "      if (previous.id === 'olaf' || id === 'olaf') resetOlafState(false);\n"
+        "      resetGesture();\n"
 
         "      saveState();\n"
         "      resize();               // a walker stands on the floor, a floater hangs mid window\n"

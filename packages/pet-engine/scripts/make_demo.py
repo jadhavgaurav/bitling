@@ -6,14 +6,10 @@ somewhere else, e.g. apps/web's prebuild step writes apps/web/public/demo.html.
 """
 from pathlib import Path
 import argparse
-import base64
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 MACOS = ROOT / "apps" / "macos"
 body = (MACOS / "web" / "bitling.html").read_text(encoding="utf-8")
-for filename in ("shenron.png", "shenron-head.png", "shenron-body.png", "shenron-limb.png"):
-    sprite = "data:image/png;base64," + base64.b64encode((MACOS / "web/assets" / filename).read_bytes()).decode("ascii")
-    body = body.replace(f"assets/{filename}", sprite)
 
 page = f"""<!doctype html>
 <html lang="en">

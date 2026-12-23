@@ -36,7 +36,7 @@ test('desktop Iron Man renders every pose without errors, switches species via h
     await run('python3', ['packages/pet-engine/scripts/make_pet_html.py', 'apps/macos/web/bitling.html', generated]);
     const html = (await readFile(generated, 'utf8')).replace(
       '  // ---------------------------------------------------------------- boot',
-      `window.__ironmanTest = { pet, state, draw, drawIronMan, ctx, canvas, petR, species, SPECIES, updatePet };
+      `window.__ironmanTest = { pet, state, draw, drawIronMan, ironMotion, ctx, canvas, petR, species, SPECIES, updatePet };
   // ---------------------------------------------------------------- boot`
     );
 
@@ -112,7 +112,54 @@ test('desktop Iron Man renders every pose without errors, switches species via h
         if (opaque < 250) {
           failures.push(`Pose ${pose.name} rendered too few pixels: ${opaque}`);
         }
+        if (pose.name === 'idle-hover-right') {
+          // The helmet occupies about 9% of standing height in the supplied front view.
+          const scale = width / 320;
+          const r = api.petR();
+          const y = Math.round((220 - 2.84*r) * scale);
+          let span = 0;
+          for (let x=0; x<width; x++) {
+            if (pixels[(y*width+x)*4+3] > 160) span++;
+          }
+          const ratio = span / (3.2*r*scale);
+          if (ratio < 0.075 || ratio > 0.12) failures.push('Helmet width ratio ' + ratio);
+        }
+        if (pose.name.startsWith('fire-')) {
+          const [{x,y}] = sp.attack.origin(api.petR());
+          // Neither an overlapping salute nor camera shake can move the emitter.
+          Object.assign(api.pet, { reaction:'salute', reactionT:0.85, shake:0.2, walking:true });
+          api.ctx.clearRect(0,0,320,360);
+          api.drawIronMan();
+          const center = api.ctx.getImageData(Math.round(x*width/320),Math.round(y*height/360),1,1).data;
+          if (center[1]<150 || center[2]<190) failures.push(pose.name+' emitter missed the beam origin');
+        }
         frames++;
+      }
+
+      // A second render of a simulation step must preserve the in-flight pose.
+      Object.assign(api.pet, base, {t:2, mode:'ground', walking:false, zap:0, zapCharge:0});
+      api.drawIronMan();
+      Object.assign(api.pet, {t:2+1/60, walking:true, dragSpeed:160});
+      api.drawIronMan();
+      const bank = api.ironMotion.last.bank;
+      if (bank <= 0 || bank >= 0.2) failures.push('Takeoff jumps to a bank of '+bank);
+      api.drawIronMan();
+      if (api.ironMotion.last.bank !== bank) failures.push('Extra paint changed the bank angle');
+      // The boot jets, face and hands must also end at the same pose at 30 and 60 Hz.
+      function launch(rate) {
+        api.ironMotion.last = null;
+        Object.assign(api.pet, base, {t:3, mode:'ground', walking:false, ironmanPitch:0, ironmanSpeed:0});
+        api.drawIronMan();
+        for (let i=1; i<=rate/5; i++) {
+          Object.assign(api.pet, {t:3+i/rate, walking:true, dragSpeed:160});
+          api.drawIronMan();
+        }
+        const {bank,eyes,palms,soles} = api.ironMotion.last;
+        return [api.pet.ironmanPitch,api.pet.ironmanSpeed,bank,...eyes,...palms[0],...soles[1]];
+      }
+      const slow = launch(30), fast = launch(60);
+      if (slow.some((v,i)=>!Number.isFinite(v) || Math.abs(v-fast[i])>.01)) {
+        failures.push('Takeoff depends on refresh rate');
       }
 
       // Test host bridge species switching

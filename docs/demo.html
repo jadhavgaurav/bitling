@@ -7620,6 +7620,63 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     if (fill) { ctx.fillStyle = fill; ctx.fill(p); }
     if (stroke) { ctx.lineWidth = width; ctx.lineJoin = ctx.lineCap = 'round'; ctx.strokeStyle = stroke; ctx.stroke(p); }
   }
+  // A ki aura the way it is drawn in animation: a tall flame that is widest around the body, narrows
+  // to a point overhead, and has licks of flame climbing its edge. `w` is the half width and `h` the
+  // height above `baseY`, in whatever units the canvas is scaled to. No outline: an inked edge reads
+  // as a sticker behind the pet.
+  function kiAura(cx, baseY, w, h, t, outer, inner, alpha) {
+    if (alpha <= 0.01) return;
+    const LICKS = 4;
+    const flame = (scale, phase) => {
+      const W = w * scale, H = h * (0.8 + 0.2 * scale);
+      // Wide around the feet, widest at the waist, closing to a point overhead.
+      const half = (k) => W * Math.sin(Math.PI * Math.pow(0.2 + 0.8 * k, 0.8));
+      const y = (k) => baseY - H * k;
+      const edge = (side) => {
+        // Each lick bulges out, comes to a tip that points up, then cuts back in to a notch below it.
+        const out = [];
+        for (let j = 0; j < LICKS; j++) {
+          const k = (j + ((t * 0.55 + phase + (side > 0 ? 0 : 0.5)) % 1)) / LICKS;
+          if (k < 0.1 || k > 0.86) continue;
+          const reach = 1 + 0.26 * Math.min(1, k * 4);
+          out.push({
+            bulge: [cx + side * half(k - 0.12) * reach * 1.04, y(k - 0.1)],
+            tip: [cx + side * half(k) * reach, y(k + 0.05)],
+            notch: [cx + side * half(k) * 0.8, y(k - 0.015)],
+          });
+        }
+        return out;
+      };
+      const path = new Path2D(), sway = Math.sin(t * 3.1 + phase * 6) * W * 0.1;
+      path.moveTo(cx, baseY + H * 0.05);
+      path.quadraticCurveTo(cx + W * 0.7, baseY + H * 0.05, cx + half(0), baseY);
+      for (const l of edge(1)) { path.quadraticCurveTo(l.bulge[0], l.bulge[1], l.tip[0], l.tip[1]); path.lineTo(l.notch[0], l.notch[1]); }
+      path.quadraticCurveTo(cx + W * 0.34, y(0.9), cx + sway, y(1));
+      const left = edge(-1).reverse();
+      let from = [cx - W * 0.34, y(0.9)];
+      for (const l of left) { path.quadraticCurveTo(from[0], from[1], l.notch[0], l.notch[1]); path.lineTo(l.tip[0], l.tip[1]); from = l.bulge; }
+      path.quadraticCurveTo(from[0], from[1], cx - half(0), baseY);
+      path.quadraticCurveTo(cx - W * 0.7, baseY + H * 0.05, cx, baseY + H * 0.05);
+      path.closePath();
+      return path;
+    };
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, alpha);
+    ctx.lineJoin = 'round';
+    for (const [scale, color, phase, a] of [[1.08, outer, 0, 0.22], [1, outer, 0, 0.5], [0.72, inner, 0.37, 0.6], [0.42, '#ffffff', 0.71, 0.42]]) {
+      const g = ctx.createLinearGradient(0, baseY, 0, baseY - h);
+      g.addColorStop(0, color + '00');
+      g.addColorStop(0.16, color);
+      g.addColorStop(0.62, color);
+      g.addColorStop(1, color + '00');
+      ctx.save();
+      ctx.globalAlpha *= a;
+      ctx.fillStyle = g;
+      ctx.fill(flame(scale, phase));
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   function waterAt(x, y, s, angle, fn) {
     ctx.save();
     ctx.translate(x, y);
@@ -8064,19 +8121,10 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
         const full = p < 0 ? 0 : smooth01(p / 0.25);
         const catchy = reduceMotion ? 1 : clamp(0.55 + Math.sin(pet.t * 9) * Math.sin(pet.t * 2.3), 0, 1);
         const size = p < 0 ? 1 - 0.3 * n : 0.9 + 0.35 * full;
-        const flame = (scale) => {
-          let path = '';
-          for (let i = 0; i < 26; i++) {
-            const a = (i / 26) * Math.PI * 2, spike = i % 2 ? 1.18 + 0.14 * Math.sin((reduceMotion ? 0 : pet.t * 13) + i * 2.1) : 0.94;
-            const lift = 1 + 0.35 * Math.max(0, -Math.sin(a));
-            path += `${i ? 'L' : 'M'}${(Math.cos(a) * 1.45 * spike * scale).toFixed(3)} ${(-1.2 + Math.sin(a) * 1.5 * spike * lift * scale).toFixed(3)}`;
-          }
-          return `${path}Z`;
-        };
-        waterFade(p < 0 ? catchy * (0.75 - 0.3 * n) : 0.9 * Math.min(1, (1 - p) * 3), () => {
-          waterInk(flame(size), p < 0 ? '#e9cf86' : '#ffc93c', p < 0 ? null : '#4a1f08');
-          waterInk(flame(size * 0.86), p < 0 ? '#f6ecd0' : '#fff1b8', null);
-        });
+        const t = reduceMotion ? 0 : pet.t;
+        const alpha = p < 0 ? catchy * (0.75 - 0.3 * n) : 0.95 * Math.min(1, (1 - p) * 3);
+        if (p < 0) kiAura(0, 0.35, 1.25 * size, 3.0 * size, t, '#e3c877', '#f6ecd0', alpha);
+        else kiAura(0, 0.35, 1.5 * size, 3.5 * size, t, '#ffb21c', '#ffe680', alpha);
       },
       front({ p, out }) { if (p < 0) waterDrop(out(1.65), -2.1, 0.6); },
     },
@@ -12849,7 +12897,19 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
         ctx.translate(lunge, 0);
       }
 
-      // No aura layer. Every form's aura was a radial-gradient sphere painted behind the
+      // While he transforms or powers up, a flame of ki rises behind him in the colour of the
+      // form he is reaching: white-blue below Super Saiyan, gold from there on, silver at the top.
+      if (isPowering) {
+        const left = gokuState.transformT > 0 ? gokuState.transformT : gokuState.powerUpT;
+        const span = gokuState.transformT > 0 ? 3.6 : 2.4;
+        const form = gokuState.transformT > 0 ? gokuState.transformTargetForm : p.formIndex;
+        const [outer, inner] = form >= 5 ? ['#aebde4', '#eef2ff'] : form >= 2 ? ['#ffb21c', '#ffe680'] : ['#7cc4ff', '#e6f4ff'];
+        const swell = gokuState.transformAuraScale || 1;
+        kiAura(r * 0.12, r * 0.22, r * 1.1 * Math.sqrt(swell), r * 2.5 * Math.sqrt(swell), reduceMotion ? 0 : pet.t, outer, inner,
+          Math.min(1, (span - left) * 4, left * 2.5));
+      }
+
+      // No resting aura layer. Every form's aura was a radial-gradient sphere painted behind the
       // sprite, and on a dark desktop it read as a glowing ball stuck to the pet rather
       // than as ki. The form art already carries the identity it was duplicating: the
       // Super Saiyan sheets are drawn with their own glow, and the SSJ2/SSJ3 sheets have

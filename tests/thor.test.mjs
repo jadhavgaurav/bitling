@@ -41,7 +41,7 @@ test('desktop Thor renders every pose without errors, switches species via host 
     await run('python3', ['packages/pet-engine/scripts/make_pet_html.py', 'apps/macos/web/bitling.html', generated]);
     const html = (await readFile(generated, 'utf8')).replace(
       '  // ---------------------------------------------------------------- boot',
-      `window.__thorTest = { pet, state, draw, drawThor, ctx, canvas, petR, species, SPECIES, updatePet, getThorSnapshot, getThorPower, thorState };
+      `window.__thorTest = { pet, state, draw, drawThor, thorPose, ctx, canvas, petR, species, SPECIES, updatePet, getThorSnapshot, getThorPower, thorState };
   // ---------------------------------------------------------------- boot`
     );
 
@@ -72,6 +72,20 @@ test('desktop Thor renders every pose without errors, switches species via host 
       if (!sp) failures.push('SPECIES.thor not registered');
       if (sp.kind !== 'float') failures.push(`Expected kind float, got ${sp.kind}`);
 
+      // Both grips must stay on the shaft through lift, release and recall.
+      for (const axe of [false, true]) {
+        for (const lift of [0, 0.25, 0.5, 0.75, 1]) {
+          const pose = api.thorPose(0, lift, axe, 0);
+          const { head, angle, grip, size } = pose;
+          const dx = head[0] - grip[0], dy = head[1] - grip[1];
+          const length = Math.hypot(dx, dy);
+          if (!(length > 0 && length < size * (axe ? 0.95 : 0.62)) ||
+              Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle)) > 1e-6) {
+            failures.push('Detached weapon at lift ' + lift);
+          }
+        }
+      }
+
       // Test poses
       const poses = [
         { name: 'idle', apply: () => { api.pet.vx = 0; api.pet.flying = false; api.state.asleep = false; api.pet.attacking = 0; } },
@@ -95,19 +109,31 @@ test('desktop Thor renders every pose without errors, switches species via host 
         }
       }
 
-      // Test weapon throw / recall simulation
-      api.thorState.weaponThrown = true;
-      api.thorState.throwProgress = 0.5;
-      api.thorState.throwTarget = { x: 260, y: 140 };
-      api.ctx.clearRect(0, 0, 320, 360);
-      try {
-        api.drawThor();
-        frames++;
-      } catch (e) {
-        failures.push(`Weapon thrown render failed: ${e.message}`);
+      // Sample the real renderer at release, impact and catch, in both directions.
+      for (const commits of [0, 25]) {
+        window.petNative.thorSimulate(commits);
+        for (const facing of [-1, 1]) {
+          Object.assign(api.pet, base, { x: 160, y: 250, facing, zap: 0.35,
+            zapX: 160 + facing * 125, zapY: 135, zapStyle: 'weaponThrow', zapBoss: true });
+          api.state.asleep = false;
+          api.drawThor();
+          const r = api.petR();
+          const [source] = sp.attack.origin(r);
+          if (!(facing * (source.x - api.pet.x) > 0 && source.y < api.pet.y)) {
+            failures.push('Weapon released on wrong side');
+          }
+          for (const k of [1, 0.45, 0]) {
+            api.ctx.clearRect(0, 0, 320, 360);
+            sp.attack.draw(r, k, true, 'weaponThrow');
+            const target = k === 0.45 ? { x: api.pet.zapX, y: api.pet.zapY } : source;
+            const pixel = api.ctx.getTransform().transformPoint(target);
+            const alpha = api.ctx.getImageData(Math.round(pixel.x), Math.round(pixel.y), 1, 1).data[3];
+            if (alpha < 200) failures.push('Missing weapon center at ' + k);
+          }
+          sp.attack.draw(r, 1, false, 'lightning');
+        }
       }
-      api.thorState.weaponThrown = false;
-      api.thorState.throwProgress = 0;
+      window.petNative.thorSimulate('reset');
 
       return { frames, failures };
     });

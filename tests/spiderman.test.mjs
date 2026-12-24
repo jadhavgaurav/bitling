@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -134,5 +134,74 @@ test('desktop Spider-Man renders every pose without errors, switches species via
     assert.ok(result.frames >= 12, `Expected at least 12 rendered frames, got ${result.frames}`);
   } finally {
     await browser.close();
+  }
+});
+
+test('the web leaves his fist, he leans into a swing both ways, and nothing odd happens mid-air', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'bitling-spiderman-swing-'));
+  const browser = await chromium.launch({ channel: process.env.BITLING_BROWSER_CHANNEL || 'chrome' });
+  try {
+    const generated = join(directory, 'pet.html');
+    await run('python3', ['packages/pet-engine/scripts/make_pet_html.py', 'apps/macos/web/bitling.html', generated]);
+    const html = (await readFile(generated, 'utf8')).replace(
+      '  // ---------------------------------------------------------------- boot',
+      `window.__swing = { pet, state, draw, update, canvas, petR, bubble, particles, spidermanState, spideyGripPose, webPoint, idleGesture };
+  // ---------------------------------------------------------------- boot`
+    );
+    const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      window.requestAnimationFrame = () => 0;
+      window.webkit = { messageHandlers: { pet: { postMessage: () => {} } } };
+      window.__petSavedState = JSON.stringify({ species: 'spiderman', hatched: true, sound: false, born: Date.now(), lastSeen: Date.now(), full: 90, energy: 90, joy: 80 });
+    });
+    await page.route('**/*', route => route.request().url() === 'http://bitling.test/'
+      ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+    await page.goto('http://bitling.test/');
+
+    const seen = await page.evaluate(() => {
+      const { pet, state, draw, update, canvas, petR, bubble, particles, spidermanState: sp, spideyGripPose, webPoint, idleGesture } = window.__swing;
+      window.petNative.setWindowRooftops([{ x: 80, y: 420, w: 300, h: 300, title: 'A' }, { x: 820, y: 420, w: 300, h: 300, title: 'B' }]);
+      window.petNative.setUserActive(true);
+      const ctx = canvas.getContext('2d'), scale = canvas.width / 1200;
+      // Suit-red pixels within a fifth of a radius of where the cord starts: the fist is there.
+      const fistAtCord = () => {
+        bubble.hidden = true; draw();
+        const r = petR(), g = webPoint(r, spideyGripPose(r).grip), box = Math.ceil(r * 0.2 * scale);
+        const { data } = ctx.getImageData(Math.round(g.x * scale) - box, Math.round(g.y * scale) - box, box * 2, box * 2);
+        let red = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] > 140 && data[i + 1] < 90 && data[i + 2] < 90 && data[i + 3] > 200) red++;
+        return red;
+      };
+      const out = { aim: [], swing: [], lean: { 1: 0, '-1': 0 }, faces: 0, closed: 0 };
+      for (let i = 0; i < 9000 && !(out.lean[1] && out.lean[-1]); i++) {
+        update(1 / 30);
+        if (sp.mode === 'perch') continue;
+        out.faces = Math.max(out.faces, idleGesture.wink, idleGesture.lids, idleGesture.jaw);
+        if (sp.mode === 'aim') { if (sp.eyeShutter < 0.5) out.closed++; out.aim.push(fistAtCord()); }
+        if (sp.mode === 'swing') {
+          out.swing.push(fistAtCord());
+          if (Math.abs(sp.swingT - 0.5) < 0.05) out.lean[pet.facing] = pet.spideyPitch;
+        }
+      }
+      state.asleep = true;
+      for (let i = 0; i < 150; i++) update(1 / 30);
+      // Upside down, his boots are the highest part of him and his mask is the lowest.
+      out.zAboveKnees = particles.filter(p => p.type === 'z' && p.life > 0.9 && p.y < pet.y - petR() * 1.2).length;
+      out.z = particles.filter(p => p.type === 'z').length;
+      return out;
+    });
+
+    assert.equal(errors.length, 0, `Page errors: ${errors.join(', ')}`);
+    assert.ok(seen.aim.length > 2 && seen.aim.every(n => n > 0), `the cord starts at his raised fist while he aims: ${seen.aim}`);
+    assert.ok(seen.swing.length > 20 && seen.swing.every(n => n > 0), `the cord stays in his fist through the swing: ${seen.swing}`);
+    assert.ok(seen.lean[1] > 0.1 && seen.lean[-1] > 0.1, `he leans forward swinging right and swinging left: ${JSON.stringify(seen.lean)}`);
+    assert.equal(seen.faces, 0, 'no wink or chuckle starts in the middle of a swing');
+    assert.equal(seen.closed, 0, 'he does not blink while aiming');
+    assert.ok(seen.z > 0 && seen.zAboveKnees === 0, `sleep Zs start at his mask, not his boots: ${JSON.stringify(seen)}`);
+  } finally {
+    await browser.close();
+    await rm(directory, { recursive: true, force: true });
   }
 });

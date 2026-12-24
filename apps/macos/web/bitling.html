@@ -3686,10 +3686,7 @@
         return { style: 'lightning', charge: 0.22, sound: 'thorLightning' };
       },
       origin(r) {
-        return [{
-          x: Math.round(pet.x + pet.facing * r * 0.75),
-          y: Math.round(pet.y - r * 1.65),
-        }];
+        return [thorOrigin(r)];
       },
       draw(r, k, isBoss, style) {
         drawThorAttack(r, k, isBoss, style);
@@ -3723,7 +3720,7 @@
     blurb: "Your friendly neighborhood Spider-Man! Authentic 3D suit, skyline window swinging, expressive eye shutters, and Spidey-Sense bug combat.",
     accent: '#e23636',
     radius: [44, 42, 50, 58],
-    reach: () => state.asleep || pet.held || pet.carried || pet.spideySwinging || pet.zap > 0 || pet.zapCharge > 0 ? 2.53 : 2.09,
+    reach: () => state.asleep || pet.held || pet.carried || pet.spideySwinging || pet.zap > 0 || pet.zapCharge > 0 ? 2.85 : 2.65,
     half: (r) => r * 1.85,
     draw: () => drawSpiderman(),
     trail: null,
@@ -4472,6 +4469,7 @@
     if (reduceMotion || !state.hatched || state.asleep || !bubble.hidden || pet.held || pet.carried
       || (pointer.over && pet.t - pointer.lastT < 0.4)
       || pet.walking || pet.thrown || pet.pressing || pet.working || pet.deploying || pet.wave > 0
+      || (state.species === 'spiderman' && spidermanState.mode !== 'perch')
       || pet.zapCharge > 0 || pet.zap > 0 || pet.zapAim || pet.screenT > 0 || pet.happy > 0
       || pet.dizzy > 0 || pet.surprise > 0 || pet.chew > 0 || pet.yawn > 0 || snack.active || drop.active) {
       clearGesture();
@@ -7542,7 +7540,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   // Thirst is a need the host switches on. It builds only while the person is at the
   // computer (the host says when), shows on the pet instead of in a bubble that is easy to
   // wave away, and clears with a tap on the pet or the host's "I drank water" item.
-  const WATER_SHOW = 0.5;      // below this the pet looks normal
+  const WATER_SHOW = 0.7;      // the pet asks once 30% of the time to the next glass is left
   const WATER_DRINK_S = 2.4;   // length of the drinking animation
   const water = { on: false, active: false, minutes: 90, drinkT: 0, pop: 0, from: 0, side: 1 };
   const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
@@ -7969,14 +7967,17 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     ironman: {
       line: ['Hydration at one hundred percent.', 'Better. Even the suit was judging me.', 'All systems topped up.'],
       front({ n, p, out }) {
-        const x = out(1.8), fine = p > 0.5, pct = Math.round(p < 0 ? 100 - 88 * n : lerp(100 - 88 * water.from, 100, smooth01(p / 0.6)));
-        const tone = fine ? WATER_BLUE : '#f5a04a';
+        const x = out(1.8), left = p < 0 ? 1 - state.thirst : smooth01(p / 0.6);
+        // Calm blue while there is time, amber once it is due, green when done. Never red: this is a nudge.
+        const tone = p >= 0 ? '#74dba0' : state.thirst >= 1 ? '#ffb648' : WATER_BLUE;
         if (p < 0 && n > 0.3) waterFade(0.25 + 0.35 * n * (reduceMotion ? 1 : Math.abs(Math.sin(pet.t * 5) * Math.sin(pet.t * 1.7))), () => waterInk('M.12-2.28A.12 .12 0 0 1-.12-2.28A.12 .12 0 0 1 .12-2.28Z', '#2a1512', null));
         if (p >= 0) waterFade(1 - p, () => { const k = 0.15 + p * 1.5; waterInk(`M${k}-2.28A${k} ${k} 0 0 1${-k}-2.28A${k} ${k} 0 0 1 ${k}-2.28Z`, null, WATER_BLUE, 0.12 * (1 - p) + 0.02); });
-        waterInk(`M${x - 0.78} -2.75H${x + 0.62}L${x + 0.8} -2.57V-1.7H${x - 0.62}L${x - 0.78} -1.86Z`, '#2a1512', tone);
-        waterText('HYDRATION', x, -2.54, 0.2, '#fdf6f0');
-        waterText(`${pct}%`, x, -2.23, 0.38, tone);
-        for (let i = 0; i < 6; i++) waterInk(`M${x - 0.55 + i * 0.22} -1.9h.12`, null, i < Math.max(1, Math.round(pct / 100 * 6)) ? tone : '#6b4038', 0.12);
+        waterInk(`M${x - 0.78} -2.75H${x + 0.62}L${x + 0.8} -2.57V-1.7H${x - 0.62}L${x - 0.78} -1.86Z`, '#151b24', tone);
+        // Words, not a figure: "96%" in warning orange read as both fine and not fine.
+        const [top, main] = p >= 0 ? ['WATER', 'LOGGED'] : ['DRINK', state.thirst >= 1 ? 'WATER' : 'SOON'];
+        waterText(top, x, -2.54, 0.2, '#eef3f7');
+        waterText(main, x, -2.23, 0.32, tone);
+        for (let i = 0; i < 6; i++) waterInk(`M${x - 0.55 + i * 0.22} -1.9h.12`, null, i < Math.max(1, Math.round(left * 6)) ? tone : '#3b4756', 0.12);
       },
     },
     pikachu: {
@@ -8154,26 +8155,29 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     spiderman: {
       line: ['Thwip! Refreshing!', 'With great thirst comes great water.', 'Web fluid AND water: topped up.'],
       front({ n, p, d, out }) {
-        const hx = d * 1.0, hy = -1.25, bx = out(2.7), by = -1.55;
+        const hx = d * 0.82, hy = -1.65, bx = out(2.45), by = -1.55;
         if (p < 0) {
-          // Two strands of web that give up halfway.
-          const k = waterLoop(2.2, 0, 0.4), reach = Math.min(1, k * 3) * lerp(1.1, 0.45, n), droop = Math.max(0, k - 0.3) * 1.2;
-          waterFade(1 - Math.max(0, k - 0.7) * 3.4, () => {
-            for (const [color, width] of [['#26183a', 0.13], ['#f7fafc', 0.07]]) {
-              waterInk(`M${hx} ${hy}Q${hx + d * reach * 0.6} ${hy - 0.25 + droop * 0.4} ${hx + d * reach} ${hy + droop}m${d * 0.1} ${0.1 + droop * 0.2}q${d * 0.1} .08 ${d * 0.02} .18`, null, color, width);
+          // Clean thirsty state: gently bobbing water bottle + subtle blue thirst droplets (no shooting web fluid!)
+          const bob = reduceMotion ? 0 : 0.06 * Math.sin(pet.t * 2.2);
+          waterBottle(bx, by + bob, 0.95, 0.9, d * 0.1);
+          const dropK = waterLoop(1.8, 0, 0.9);
+          waterFade(1 - Math.max(0, dropK - 0.65) * 2.8, () => {
+            for (const [ox, oy] of [[-0.55, -0.35], [0.55, -0.15]]) {
+              const dy = oy + dropK * 0.45;
+              waterInk(`M${bx + ox} ${by + bob + dy - 0.16}q0.14 0.18 0 0.28q-0.14 -0.1 0 -0.28Z`, '#7dd3fc', '#1f3654', 0.06);
             }
           });
-          waterBottle(bx, by + (reduceMotion ? 0 : 0.06 * Math.sin(pet.t * 2)), 0.95, 0.9, d * 0.12);
           return;
         }
-        const shot = smooth01(p / 0.15), pull = smooth01((p - 0.2) / 0.2), sip = smooth01((p - 0.45) / 0.35);
-        const x = lerp(bx, d * 0.75, pull), y = lerp(by, -1.9, pull);
-        if (pull < 1) {
-          const line = `M${hx} ${hy}L${lerp(hx, x, shot)} ${lerp(hy, y, shot)}`;
-          waterInk(line, null, '#26183a', 0.12);
-          waterInk(line, null, '#f7fafc', 0.06);
+        const zip = smooth01(p / 0.16), pull = smooth01((p - 0.16) / 0.22), sip = smooth01((p - 0.42) / 0.36);
+        const x = lerp(bx, d * 0.72, pull), y = lerp(by, -1.9, pull);
+        if (p < 0.36 && pull < 1) {
+          // Brief crisp straight web line only while reeling the bottle in
+          const line = `M${hx} ${hy}L${lerp(hx, x, zip)} ${lerp(hy, y, zip)}`;
+          waterInk(line, null, 'rgba(130, 148, 172, 0.55)', 0.09);
+          waterInk(line, null, '#f7fafc', 0.045);
         }
-        waterFade((1 - p) * 5, () => waterBottle(x, y, 0.95, 0.9 - 0.7 * sip, d * (0.12 - 1.9 * smooth01((p - 0.35) / 0.15))));
+        waterFade((1 - p) * 5, () => waterBottle(x, y, 0.95, 0.9 - 0.7 * sip, d * (0.1 - 1.85 * smooth01((p - 0.35) / 0.15))));
       },
     },
   };
@@ -9773,7 +9777,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
 
     if (state.asleep) {
       zTimer -= dt;
-      if (zTimer <= 0) {
+      if (zTimer <= 0 && state.species !== 'spiderman') {
         zTimer = 1.3;
         spawn('z', pet.x + petR() * 0.7, pet.y - petR() * 1.9, 1, { spread: 2, vx: 10, vy: -45, size: 9, dur: 2 });
       }
@@ -10539,122 +10543,1054 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     });
   }
 
-  function drawThunderRig(r,t,axe,fly,thrown) {
-    const face=castFace(), gold='#edb348', steel='#acbfd6';
-    localArt(0,0,0,r*.024,r*.024,()=>{
-      const wind=(fly?32:6)+Math.sin(t*4)*5;
-      paintPart(`M-14-68Q-24-40 ${-28-wind} ${-6-wind*.7} Q-15-17 23-4L13-67Z`,satin(-43,-38,63,0,'#970b31','#ed2043','#720d26'));
-      for(let i=0;i<3;i++){
-        const x=-20+i*9;
-        paintPart('M-12-65Q-18-35 '+(x-wind*.65)+' '+(-13-i*3),null,3,'#66052180');
-      }
-      if(fly){
-        bentLimb([-6,-41],[-28,-39],[-44,-29],7,5,midnight,midnight,steel);
-        bentLimb([6,-41],[15,-23],[-6,-12],7,5,midnight,midnight,steel);
-        oval(-44,-25,4,8,midnight,1,.28);
-        oval(-5,-8,4,8,midnight,1,-.38);
-      } else strideLegs(midnight,steel,pet.walking);
-      sculpt('M-17-69L17-69L10-39L-10-39Z','#333945',0,-55,18,20,true);
-      for(let n=0;n<3;n++)paintPart('M-7 '+(-61+n*7)+'l7 4 7-4',null,1.2,'#101523');
-      paintPart('M-11-44L11-44L11-39L-11-39Z',gold);
-      for(const side of [-1,1]){
-        for(let i=0;i<3;i++) oval(side*(9-i*1.5),-63+i*8,4-i*.4,4-i*.4,satin(0,-66+i*8,0,7,'white',steel,'#596478'),1);
-        const hand=side<0?(pet.chew>0?[1,-65]:fly?[-38,-55]:[-21,-41+face.lift*6]):[fly?38:31,face.busy||fly?-68:-48-15*face.lift];
-        bentLimb([side*14,-64],[side*22,-54],hand,6,4.7,peach,steel,midnight);
-        oval(side*15,-65,7,6,steel);
-        if(side>0&&!thrown) localArt(...hand,.25+.1*Math.sin(t*3),1,1,()=>{
-          ctx.translate(0,axe?-22:-16);
-          if(axe) drawStormbreaker(ctx,36,face.busy);
-          else drawMjolnir(ctx,36,face.busy,0);
+  // Coordinates in hundredths of standing height. Keep hand, weapon and
+  // discharge in one frame, including the bank around the waist.
+  const thorUnit = .025;
+  function thorPose(flight, lift, axe, t, strike=0) {
+    const extend = Math.max(lift, axe ? 0 : flight);
+    const swing = Math.sin(t * 2.3);
+    const size = axe ? 30 : 17+4*extend;
+    const angle = -strike*(axe?.02:2.78) + (axe ? 1.38 : 3.81 + .045*swing) * (1-extend) + .83*extend + (axe ? .11 : -.54)*flight;
+    const grip = [
+      (axe ? 9 : -11.74)*(1-extend) + 29*extend+(axe?2:24.8)*strike - (axe ? 0 : 15)*flight,
+      ((axe?-49:-56.55)+.55*swing)*(1-extend) + (axe?0:6)*strike - 80*extend - (axe ? 0 : 21)*flight
+    ];
+    const length = size * (axe ? .38 : .14+.30*extend);
+    const head = [grip[0]+Math.sin(angle)*length, grip[1]-Math.cos(angle)*length];
+    const brace = axe ? [grip[0]-16*Math.sin(angle),grip[1]+16*Math.cos(angle)] : null;
+    const inset = size * (axe ? .20 : .21);
+    const center = [head[0]+Math.sin(angle)*inset, head[1]-Math.cos(angle)*inset];
+    return { size, grip, head, strike, center, inset, brace, angle, flight, extend, bank: (axe ? .29 : .49)*flight + .09*lift };
+  }
+
+  // Detail paths share a 420-unit figure space. The sternum is offset to
+  // the far side of the rib cage in the three-quarter stance.
+  function thorFinish(x,y,w,h,...colors) {
+    const gradient=ctx.createLinearGradient(x,y,x+w,y+h);
+    colors.forEach((color,i)=>gradient.addColorStop(i/(colors.length-1),color));
+    return gradient;
+  }
+
+  function thorPortrait(face,wind,t,axe) {
+    const line=(d,color,w=.7)=>paintPart(d,null,w,color);
+    const fill=(d,color)=>paintPart(d,color,0);
+    const hair=thorFinish(59,23,48,9,'#c89d64','#61432c','#271813','#8a6440','#e4c387');
+    const flutter=Math.sin(t*2.65)*2;
+    fill('M66 15Q73-3 89 1Q105 1 106 22C103 42 117 44 100 61L76 74 57 60Z',thorFinish(68,30,43,6,'#936839','#4e3123','#231613','#735332','#b78a56'));
+    fill('M70 39L96 44 90 66Q81 75 64 71Z',thorFinish(69,56,24,-8,'#bf8260','#754331','#281510','#160f0b'));
+    fill('M75 18Q85 4 102 11L104 24 103 31 105 36 103 44 99 54 89 57 76 46 71 31Z',
+      thorFinish(72,29,31,-4,'#552e20','#a56240','#dc9771','#ebbb96','#ffdfb6'));
+    olafShade(86,20,12,9,'#fff1ce',.51);
+    olafShade(82,38,11,10,'#69321f',.72);
+    fill('M77 28Q81 32 94 34L87 37 81 45Z','#84462f66');
+    fill('M80 29L90 34 83 38Z','#fdb38261');
+    fill('M81 22L93 24 96 27 91 32 82 31Z','#934f3677');
+    oval(74,32,3.1,5.7,'#bf7954',0,-.24);
+    line('M72 33Q70 26 75 29L74 34','#673424',1.2);
+    // Lid edges sit inside the brow shadow. Narrow irises leave a small
+    // glint of sclera even at full gaze.
+    for(const side of [-1,1]) {
+      localArt(side<0?89:100.6,28.2,-.09,side<0?.9:.56,1,()=>{
+        olafShade(-1,0,8,5,'#36180f',.94);
+        const lid=face.eye(side)*(face.busy?1:.61);
+        if(lid>.06) localArt(0,0,0,1,lid,()=>{
+          fill('M-4 0Q-.5-2.35 3.9 0Q0 2.3-4 0Z',face.busy?'#c1fbff':'#aa8b74');
+          const gaze=.72+face.look*.95;
+          oval(gaze,-.1,1.42,1.37,face.busy?'#f9ffff':'#39505b',0);
+          oval(gaze,-.23,.85,1,face.busy?'#ffffff':'#0d1112',0);
+          oval(gaze+.38,-.6,.36,.36,'#fff',0);
         });
-        clenchedHand(hand,side,peach);
-      }
-      localArt(0,-80,face.tilt,.61,.69,()=>{
-        sculpt('M-26 27Q-16 11-18-8Q-14-24 0-21Q20-23 18 0L24 24L0 10Z','#a16a38',0,0,23,29);
-        for(const s of [-1,1])localArt(0,0,0,s,1,()=>{
-          paintPart('M13-12Q15 11 21 20M17-9Q16 13 24 19',null,1.4,'#f3cf87');
+        line('M-4 0Q-.5 '+(-2.1*lid)+' 4 0','#271917',.86);
+        line('M-3 1Q0 3 3 1.2','#865039',.49);
+        if(face.busy) olafShade(0,0,8,6,'#52dfff',.89);
+        localArt(0,-2.65-face.lift*1.8,0,-side,1,()=>{
+          fill('M-6-.6Q-4-2.6 0-1.6L5-.45 4 1Q-2-1.2-6-.6Z','#51311f');
+          line('M-5-1Q-2-2 3-.6','#936745');
         });
-        portrait(face,null,'#349adc',face.busy);
-        sculpt('M-16 1L-9 8Q0 2 9 8L16 1L12 15L2 21L-10 17Z','#854929',0,10,16,12);
-        smileLine(face,0,10,6);
-        sculpt('M-20 8Q-22-29 2-21Q21-22 18 5L10-11L-2-15Q-16-11-20 8Z','#be863d',0,-9,21,15);
-        for(let i=0;i<4;i++){
-          paintPart('M-3 '+(-15-i*1.4)+'Q-20 -15 -19 '+(i*4),null,.95,'#ffd896');
-          paintPart('M-3 '+(-15-i*1.4)+'Q18 -14 18 '+(i*4),null,.95,'#ffdb93');
-          paintPart('M'+(i*5-9)+' 9l2 6',null,1,'#613626');
+      });
+    }
+    fill('M94 26L91 37 94 39 100 37 97 31 96 26Z',thorFinish(91,30,9,0,'#834830','#cd845e','#ffdab1','#b77754'));
+    line('M92 37L95 38M97 38L99 37','#623523',1.25);
+    line('M96 30L98 35','#ffebcb',.92);
+    const jaw=face.jaw*2.8+(axe?10:0);
+    fill('M76 30Q77 41 88 43Q93 39 99 41L103 38Q103 49 98 '+(53+jaw)+'Q89 56 75 44Z',
+      thorFinish(74,45,29,0,'#341f18','#59372b','#92634d','#b6815b','#865438'));
+    for(let i=0;i<28;i++){
+      const x=77+i*.76,y=39+Math.sin(i*13)*2+Math.min(7,i*.44);
+      line('M'+x+' '+y+'q1.1 4 '+(i<15?3.2:-.52)+' '+(3+Math.sin(i*7)*2+jaw),
+        i%3?'#361b1466':'#f8ca864c',.63);
+    }
+    localArt(95,44.45,-.04,1,1,()=>{
+      fill('M-7 1L-3-1 4-.4 6 1Q0 '+(1+face.jaw*4.76)+'-7 1Z','#321712');
+      line('M-4 '+(1+face.jaw*2.8)+'q4 1.73 8-.1','#d29574',1.35);
+      line('M-7 0Q-1-3 5 .3','#865132',1.45);
+    });
+    olafShade(96,49,5,3,'#ffcea0',.54);
+    olafShade(83,46,10,9,'#4b2319',.66);
+    olafShade(82,32,5,6,'#a45746',.43);
+    olafShade(89,26,7,3,'#4c2a21',.48);
+    // Swept hairline and long locks over the far pauldron.
+    fill('M58 48Q63 38 63 18Q65-3 87 0Q103-1 106 17L100 12 92 13Q80 11 77 29L71 26Z',
+      thorFinish(63,19,39,-6,'#895d37','#ca9b60','#f6dca4','#ad7b46','#ffe3ab'));
+    const end=65-wind*23+flutter;
+    fill('M67 22C68 42 45 51 '+end+' 89C'+(end+21)+' 73 65 61 74 39L69 30Z',hair);
+    for(let i=0;i<15;i++) {
+      const x=63+i*.79+Math.sin(i*17)*1.1;
+      line('M'+(85+i*1.23)+' '+(11+i*.23)+'Q'+(69+i*2.07)+' '+(-9+i*.94)+' '+x+' 23C'+(x-1)+' 41 '+(x-14+Math.sin(i*23)*6-wind*23)+' 55 '+(end+i*.76)+' '+(83+Math.sin(i)*5),
+        ['#51321a49','#f6dca77e','#81502b66','#ffdf956d'][i%4],.62+i%3*.21);
+    }
+    olafShade(71,18,9,16,'#523115',.48);
+    line('M63 25Q64-1 86 1Q102 0 105 14','#ffefc9',1.15);
+    for(let i=0;i<5;i++) {
+      line('M'+(102+i*.84)+' 34q'+(7+i)+' 14 '+(i-5)+' 28',i%2?'#bf995f':'#f5dc9e',1.3);
+      line('M'+(64+i)+' 40q-11 10-6 19t4 17','#e0ba83aa',.9);
+    }
+    line('M104 17C106 33 118 44 104 59M104 31Q118 49 109 56','#ffdda2',1.3);
+  }
+
+  function thorCape(t,flight,axe) {
+    const ripple=Math.sin(t*2.1),drag=Math.sin(t*2.1-1.3);
+    const cloth=(x,y,w,h)=>thorFinish(x,y,w,h,...(axe?
+      ['#060508','#21181e','#302028','#110e13','#09070b']:
+      ['#1e0608','#501013','#8b2326','#561013','#200507']));
+    const fold=(d,x,y,w,h)=>paintPart(d,cloth(x,y,w,h),0);
+    ctx.save();
+    ctx.translate(112,66);
+    const trail=flight*(axe?.26:1);
+    ctx.transform(axe?1.24:1,trail*.37,(axe?-.38:0)-trail*.91+ripple*.046,axe?1.12:1-trail*.34,0,0);
+    ctx.translate(-112,-66);
+    const tip=246+drag*5;
+    fold('M49 78Q61 59 115 58Q152 48 163 82C180 179 221 172 259 278Q284 330 260 355Q'+tip+' 390 '+(tip-5)+' 381Q249 352 242 325Q228 355 212 320Q194 365 152 311L117 303 102 320Q73 285 58 245Z',103,225,125,-77);
+    fold('M133 70C192 172 202 191 234 289Q175 218 123 199Z',142,186,62,-41);
+    fold('M108 134C143 244 222 236 241 326Q213 312 177 280L120 225Z',157,268,47,-58);
+    fold('M112 181Q128 243 194 283Q221 311 201 334Q169 354 149 302Z',155,321,64,-55);
+    fold('M150 63C173 92 159 137 214 202C254 251 257 293 269 319Q264 371 '+tip+' 383C261 276 212 214 187 180Q163 150 150 63Z',225,278,39,-20);
+    paintPart('M153 70C171 104 164 143 207 191Q257 255 269 321',null,2.6,axe?'#866267':'#ff9683');
+    paintPart('M125 160Q161 222 202 240Q158 205 125 160M128 214Q148 264 216 294Q161 259 128 214','#19020878',0);
+    fold('M161 261Q167 304 211 319Q175 296 161 261Z',163,271,30,-16);
+    fold('M196 221Q241 269 240 315Q227 261 196 221Z',198,240,38,-15);
+    paintPart('M175 197Q208 252 215 254M163 131Q184 181 197 190',null,1.3,'#bd6e623f');
+    olafShade(147,157,52,102,'#080307',.76);
+    olafShade(188,211,27,52,'#290509',.38);
+    ctx.restore();
+  }
+
+  function thorCuirass(t,axe) {
+    const metal=(x,y,w,h)=>thorFinish(x,y,w,h,'#0c0c0e','#33343a','#595857','#26262b','#101014');
+    const plate=(d,x,y,w,h)=>paintPart(d,metal(x,y,w,h),1.15,'#09090b');
+    plate('M43 79L69 65 108 58 144 83Q129 124 115 148L126 195 96 181 59 196 54 148Z',52,108,72,24);
+    plate('M45 79L56 66 73 87 65 95 61 131 52 108Z',44,97,20,-6);
+    plate('M69 87Q100 54 132 75L117 92 82 110 72 135 65 129Z',68,77,24,34);
+    plate('M74 137Q82 108 118 95L109 132 93 127Z',84,104,30,24);
+    plate('M75 140L95 129 111 138 101 166 74 179Z',68,154,43,-11);
+    plate('M57 141L66 132 72 141 68 181 55 190Z',54,158,16,3);
+    paintPart('M68 86L75 91 68 103 65 120 64 104ZM78 145L91 132 83 146Z','#09090c',0);
+    for(const path of ['M48 79L62 98 59 128','M78 100L119 81','M83 108L111 95 116 123','M72 137L95 126 110 134','M70 170L99 160 111 139','M67 93L73 87']) {
+      mkSeam(path,1.16,'#08090b','#cfced07d');
+    }
+    paintPart('M58 171L80 185 105 170 134 232 116 218 91 254 84 234 82 250 63 244Z',
+      thorFinish(57,187,64,-4,'#09090a','#302f34','#0a090b','#242321','#09090b'),0);
+    mkSeam('M64 237L81 246 84 232 94 249M101 186L131 235',2,'#131418','#565c6e');
+    plate('M54 168L67 164 76 173 104 160 119 171 125 195 100 177 78 190 67 182 54 191Z',57,179,69,-7);
+    paintPart('M93 74Q134 42 155 67L164 89Q150 58 118 81L96 85Z',
+      thorFinish(125,55,6,24,'#471218',axe?'#46313b':'#ea5140',axe?'#251420':'#841317','#240508'),0);
+    paintPart('M39 79Q44 57 60 65L55 73Z','#8c211f',0);
+    for(const seam of ['M58 180L57 217M69 191L78 227 81 246M86 191L95 236','M93 184L111 188 122 213','M51 79L56 89 65 96M85 93L114 76','M115 68Q146 48 159 78']) {
+      mkSeam(seam,1.4,'#090909a8','#f6dfc099');
+    }
+    olafShade(106,89,31,9,'#fff1cf',.19);
+    olafShade(96,126,19,15,'#cbb99d',.17);
+    olafShade(69,211,22,35,'#000000',.62);
+    for(const [x,y,r,aspect,theta] of [[52,77,10,.48,-.61],[54,117,10,.43,-.04],[56,155,8,.38,.1],[103,76,14,.57,1.18],[94,116,10,.91,.25],[86,156,9,.88,.21]]) {
+      localArt(x,y,theta,aspect*r,r,()=>{
+        oval(0,.11,1.25,1.2,'#060608b5',0);
+        oval(0,0,1,1,thorFinish(-1,-1,1.8,2,'#fffbdf','#403f41','#1a191b','#f4ebd6'),0);
+        oval(0,0,.85,.85,'#272529',0);
+        const g=ctx.createRadialGradient(-.2+.19*Math.sin(t*2+y),-.36,0,.07,0,1);
+        g.addColorStop(0,'#fffbeb');g.addColorStop(.31,'#c7beb0');g.addColorStop(.72,'#656267');g.addColorStop(1,'#222127');
+        oval(0,0,.72,.72,g,0);
+        paintPart('M-.54.25Q0 .92 .59.15',null,.05,'#fff5d8');
+      });
+    }
+  }
+
+  function thorSegment(a,b,side,draw) {
+    const dx=b[0]-a[0], dy=b[1]-a[1];
+    localArt(...a,Math.atan2(-dx,dy),side,Math.hypot(dx,dy)/20,draw);
+  }
+
+  function thorLeg(side,flight,stride,axe) {
+    const near=side>0;
+    const hip=near?[3,-56]:[-5,-55];
+    const knee=near?[8+stride,-32-flight*5]:[(axe?-10:-4.5)-stride,-32];
+    const ankle=near?[13-9*flight+stride,-7-12*flight]:[(axe?-14:-6)-8*flight+stride,(axe?-5:-10)-4*flight];
+    thorSegment(hip,knee,side*1.09,()=>{
+      paintPart('M-4-2Q1-5 4-2Q6 5 3.7 19L-3 20Q-6 6-4-2Z',
+        thorFinish(-4,8,9,-1,'#08070a','#242325','#0c0b0d','#37373a','#100f10'),.25);
+      paintPart('M0 2L2 0 4 5 3 17 1 19Z',thorFinish(0,5,4,0,'#1d1c1c','#525054','#161719'),0);
+      for(let j=0;j<10;j++) mkSeam('M1 '+(j+5)+'l2-2',.14);
+      mkSeam('M-3 3L-1 18 2 20M3 5L4 16',.34);
+      paintPart('M3 4L4 10 3 15 2.7 9Z','#ece3c588',0);
+      paintPart('M-3.5 14L-2 17 2 19 3 18',null,.3,'#948b77');
+      for(let j=0;j<7;j++) mkSeam('M1 '+(j+7)+'l2 2',.16);
+    });
+    thorSegment(knee,ankle,side*(near?1.19:1.06),()=>{
+      paintPart('M-4-2L3-3Q5 3 3.4 9L2 18 3 21-3 21Q-2 11-4-2Z',
+        thorFinish(-4,5,8,0,'#080808','#282727','#615f5b','#111012','#3f3d3d','#0d0d0f'),.26);
+      paintPart('M-4-3L-1-1 4-4 4 1 1 5-2 4Z',thorFinish(-4,-2,8,4,'#716e68','#181817','#34302f','#08090b'),.3);
+      paintPart('M-3 4L0 6 3 3 1.5 8 1 19-1 18Z',thorFinish(-2,9,4,0,'#111','#514d4a','#151515'),.19);
+      for(const d of ['M-4-3L-1-1 4-4M-3 3L0 5 3 1','M3 4L1 7 1.7 17M-2 4L-1 16','M-2 17L1 19 2 18M3 2L4 7 3 15M-3 6L-2 14']) {
+        mkSeam(d,.28,'#060607','#dad4c497');
+      }
+    });
+    localArt(...ankle,-.38*side*flight,side*(near?1.11:1.03),1,()=>{
+      const boot=near?'M-2.3-2L2-3Q4 1 3 4L2 7H-4Q-5 6-3 4Z':'M-2-2L2-2Q4 .8 9 2Q12 4 7 5L-3 4Z';
+      paintPart(boot,thorFinish(-2,0,6,3,'#0d0c0d','#3e3934','#0a0909','#272625'),.27);
+      mkSeam(near?'M-3 5Q0 3 2 5M-4 6L2 6M-1 1L1 2 2 1':'M-3 3L9 4M0 0L3 2 6 2',.31);
+    });
+  }
+
+  function thorArm(shoulder,elbow,hand,side,axe) {
+    thorSegment(shoulder,elbow,side<0?-.76:1,()=>{
+      mkShell('M-4-1Q0-6 4-2Q6 6 3.1 20H-3Q-4.4 10-4-1Z',axe?'joint':'steel',1,7,7,{
+        inside() {
+          paintPart('M-6-5H6V22H-6Z',thorFinish(-4,6,9,-1,'#090706b5','#7454353a','#70543508','#0b090991'),0);
+          for(let j=0;j<11;j++) {
+            const row=new Path2D();
+            for(let x=-6+j%2;x<6;x+=2) {
+              row.moveTo(x,j*1.75);
+              row.quadraticCurveTo(x+1,j*1.75+2.4,x+2,j*1.75);
+            }
+            mkSeam(row,.34,'#0d1119ba',axe?'#c7beb569':'#fffbe7aa');
+          }
         }
       });
+      mkShell('M-5 1Q-6-4 0-5Q6-6 5 3Q0-4-5 1Z','joint',0,-4,7);
+    });
+    thorSegment(elbow,hand,side<0?-.9:1,()=>{
+      mkShell('M-3.4-1L0-3 3.5-1Q5 5 2.5 19H-2.6Q-4 12-3.4-1Z','joint',1,6,9);
+      mkShell('M-3 1L0 4 3 1 2 8 1 17 0 8Z','steel',1,3,3);
+      paintPart('M-2 2Q-1 7-2 17L1 16 2 4Z',thorFinish(-2,6,4,0,'#100d0e',side<0&&!axe?'#8e1916':'#494744','#171417'),0);
+      mkSeam('M-3 3L0 5 3 2M-3 5L0 7 3 4M1 5L.4 14',.25);
+      mkSeam('M-3 14L0 16 3 14M-3 16L0 18 3 16',.42);
     });
   }
 
-  const webGrip = [21, -89], webShot = [33, -40];
-  function webPoint(r, [x,y]) {
-    const a = pet.spideyPitch || 0;
-    const dx = x*.023, dy = (y+48)*.023-1.1;
+  function thorHand(point,angle,open) {
+    localArt(...point,angle,.88,.94,()=>{
+      oval(0,0,2.7,3.2,satin(-2,-2,4,2,'#ffd4a4','#b97553','#64301e'),0);
+      for(let i=0;i<4;i++) {
+        localArt(0,0,open?Math.PI*.5:0,1,1,()=>{
+          oval(open?1.9:0,i*1.1-1.6,open?3-i*.32:2.25,.66,
+            satin(-1,-2,2,4,'#f7c38c','#c08059','#723e2b'),.24,.05);
+        });
+      }
+      oval(-1.62,-1.1,.88,2,'#d5976c',.2,.67);
+    });
+  }
+
+  function drawThunderRig(r,t,axe,pose,thrown) {
+    const { flight, extend, grip, head, angle, size, brace, bank, strike }=pose;
+    const face=castFace();
+    const stride=pet.walking?Math.sin(t*8)*4:0;
+    const sway=Math.sin(t*2.3);
+    const free=[16-51*extend-7*strike,-49-19*extend+sway+6*Math.sin(extend*Math.PI)];
+    const far=axe?brace:grip;
+    const near=axe?grip:free;
+    const detail=fn=>localArt(-85/4.2,-100,0,1/4.2,1/4.2,fn);
+    localArt(0,-50*r*thorUnit,bank,r*thorUnit,r*thorUnit,()=>{
+      ctx.translate(0,50);
+      detail(()=>{
+        if(strike>0 && !axe) {
+          ctx.translate(85,66);
+          ctx.transform(1,0,-.72*strike,1,0,0);
+          ctx.translate(-85,-66);
+        }
+        thorCape(t,flight,axe);
+      });
+      thorLeg(-1,flight,-stride-3*strike,axe);
+      thorLeg(1,flight,stride+2*strike,axe);
+      const turn=axe?0:extend*extend*(3-2*extend);
+      const elbowX=-10.85+extend*(axe?8.4:32.4)-flight*(axe?0:9)-6*Math.sin(extend*Math.PI);
+      const elbowY=-67.5-extend*(axe?3:13)-flight*(axe?0:8)+8*Math.sin(extend*Math.PI);
+      thorArm([-7+19*turn,-79],[elbowX+(axe?0:12)*strike,elbowY+(axe?0:9)*strike],far,-1,axe);
+      detail(()=>{
+        thorCuirass(t,axe);
+        localArt(84,64,face.tilt-bank*.67+.026*sway,.96,.97,()=>{
+          ctx.translate(-82+1.8*face.look,-64+(face.quiet?4:0));
+          thorPortrait(face,flight,t,axe);
+        });
+      });
+      thorArm([12-23*turn,-78],[16-39*turn+2*sway,-65-extend*(axe?3:4)],near,1,axe);
+      if(!thrown) localArt(...head,angle,1,1,()=>{
+        if(axe) drawStormbreaker(ctx,size,face.busy||flight>.5);
+        else drawMjolnir(ctx,size,face.busy||flight>.5,0);
+      });
+      thorHand(grip,angle,thrown);
+      if(axe) thorHand(brace,angle,thrown);
+      else thorHand(free,extend*1.42+.29,true);
+    });
+  }
+
+  function thorOrigin(r) {
+    const pose=pet.thorPose ?? thorPose(0,1,getThorPower().isStormbreaker,0);
+    const [x,y]=pose.center;
+    const cos=Math.cos(pose.bank), sin=Math.sin(pose.bank);
     return {
-      x: pet.x + (pet.facing||1)*r*(dx*Math.cos(a)-dy*Math.sin(a)),
-      y: pet.y + r*(dx*Math.sin(a)+dy*Math.cos(a)),
+      x:pet.x+pet.facing*r*thorUnit*(x*cos-(y+50)*sin),
+      y:pet.y+r*thorUnit*(x*sin+(y+50)*cos-50)
     };
   }
-  function drawWebRig(r,t,swing,carried) {
-    const face=castFace(), red='#dc1835', blue='#165099', hang=face.quiet||carried;
-    const flip=spidermanState.mode==='flip';
-    localArt(0,-1.1*r,hang?Math.PI:flip?spidermanState.flipT*Math.PI*2:0,r*.023,r*.023,()=>{
-      ctx.translate(0,48);
-      const crouch=!hang&&!swing&&!face.busy;
-      const bend=crouch?11+Math.sin(t*3)*1.2:0;
-      for(const side of [-1,1]){
-        const lift=hang?0:swing&&side<0?21:pet.walking?Math.max(0,side*Math.sin(pet.stride))*11:0;
-        bentLimb([side*7,-35+bend],[side*(hang?10:crouch?33:24),-30-lift],[side*(hang?3:crouch?22:13),-6-lift],7,5,blue,blue,red);
-        oval(side*(hang?6:crouch?22:16),-5-lift,9,4,red);
-        const arm=side>0&&(swing||face.busy);
-        const hand=arm?(swing?webGrip:webShot):[side*(crouch?12:30),crouch?-5-face.lift*9:-20-face.lift*24];
-        bentLimb([side*14,-59+bend],[side*19,arm?(swing?-75:-55):-36+bend],hand,5,4,blue,red);
-        oval(...hand,5,5,red);
-        if(crouch)for(let n=-1;n<=1;n++)joint(hand,[hand[0]+n*4,hand[1]+5],1.6,1.1,red);
-        if(arm) for(const dy of [-5,5]) joint(hand,[hand[0]+9,hand[1]+dy],2,1.5,red);
+
+
+  // ---------------------------------------------------------------- Spider-Man (Olaf-grade volumetric 3D build)
+  // Built in real-time Canvas 2D with Olaf's soft subsurface shading, ambient occlusion,
+  // Fresnel contour rims, subtle woven suit micro-texture, and pure joint-angle hinge kinematics.
+  // 32 units per pet radius, feet at y=0, up negative, facing right.
+  const webShot = [32, -48];
+  const spideyPivotY = -1.1;
+  const spideyUnit = 1 / 32;
+  let spideyLiveShot = [32, -48];
+  let spideyWeavePat = null;
+
+  function spideyWeave() {
+    if (spideyWeavePat) return spideyWeavePat;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 8; c.height = 8;
+      const g = c.getContext('2d');
+      g.strokeStyle = 'rgba(0,0,0,0.22)';
+      g.lineWidth = 0.65;
+      g.beginPath();
+      g.moveTo(4, 0); g.lineTo(8, 4); g.lineTo(4, 8); g.lineTo(0, 4); g.closePath();
+      g.stroke();
+      spideyWeavePat = ctx.createPattern(c, 'repeat');
+    } catch (_) {
+      spideyWeavePat = null;
+    }
+    return spideyWeavePat;
+  }
+
+  // Shared Pixar-style soft volumetric suit material (subsurface radial gradient + weave + inner Fresnel).
+  function spideyMat(path, mat, lx, ly, rad, opts = {}) {
+    const p = path instanceof Path2D ? path : new Path2D(path);
+    ctx.save();
+    const g = opts.grad ?? ctx.createRadialGradient(
+      lx, ly, Math.max(0.4, rad * 0.08),
+      opts.cx ?? lx + rad * 0.14, opts.cy ?? ly + rad * 0.22, rad
+    );
+    if (opts.grad) {
+      // A limb brings its own shading, see spideyLimbGrad.
+    } else if (mat === 'blue') {
+      g.addColorStop(0, '#5a8fd6');
+      g.addColorStop(0.28, '#285aa3');
+      g.addColorStop(0.62, '#16386e');
+      g.addColorStop(0.88, '#0c2147');
+      g.addColorStop(1, '#061128');
+    } else if (mat === 'blueBack') {
+      g.addColorStop(0, '#3a68a2');
+      g.addColorStop(0.36, '#1a3c72');
+      g.addColorStop(0.76, '#0d2042');
+      g.addColorStop(1, '#060f22');
+    } else if (mat === 'redBack') {
+      g.addColorStop(0, '#d8443f');
+      g.addColorStop(0.32, '#a21620');
+      g.addColorStop(0.72, '#620a14');
+      g.addColorStop(1, '#36040b');
+    } else if (mat === 'silver') {
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.4, '#d2dce8');
+      g.addColorStop(0.8, '#8796ab');
+      g.addColorStop(1, '#4c5768');
+    } else if (mat === 'skin') {
+      g.addColorStop(0, '#ffe3c9');
+      g.addColorStop(0.55, '#e8b38f');
+      g.addColorStop(1, '#ba7c58');
+    } else {
+      // Luminous velvet movie scarlet
+      g.addColorStop(0, '#ff8874');
+      g.addColorStop(0.18, '#ea3532');
+      g.addColorStop(0.52, '#c01824');
+      g.addColorStop(0.82, '#7c0c18');
+      g.addColorStop(1, '#42050d');
+    }
+    ctx.fillStyle = g;
+    ctx.fill(p);
+
+    if (opts.edge !== false) {
+      ctx.strokeStyle = opts.edge ?? (mat === 'blue' || mat === 'blueBack' ? 'rgba(8, 20, 46, 0.36)' : 'rgba(54, 6, 14, 0.32)');
+      ctx.lineWidth = opts.line ?? 0.36;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke(p);
+    }
+
+    ctx.save();
+    ctx.clip(p);
+    if ((mat === 'blue' || mat === 'blueBack' || mat === 'red' || mat === 'redBack') && opts.weave !== false) {
+      const pat = spideyWeave();
+      if (pat) {
+        ctx.save();
+        ctx.globalAlpha *= opts.weaveAlpha ?? (mat === 'blue' || mat === 'blueBack' ? 0.24 : 0.14);
+        ctx.scale(0.32, 0.32);
+        ctx.fillStyle = pat;
+        ctx.fillRect(-160, -260, 320, 320);
+        ctx.restore();
       }
-      ctx.translate(0,bend);
-      sculpt('M-17-61Q0-70 17-61L10-34L-10-34Z',red,0,-52,18,20);
-      for(let i=0;i<3;i++)paintPart('M-14 '+(-60+i*5)+'q14 7 28 0',null,.6,'#240f28');
-      sculpt('M-15-56L-5-42L5-42L15-56L12-34Q0-24-12-34Z',blue,0,-43,16,15);
-      paintPart('M-13-38Q0-32 13-38',null,2.5,red);
-      olafShade(0,-61,16,8,'#24041b',.8);
-      oval(0,-53,2,5,outlineInk);
-      for(const s of [-1,1]) localArt(0,-53,0,s,1,()=>{
-        paintPart('M0-2L6-4L7-9M0-1L8-2L10-6M0 0L7 2L9 6M0 1L5 4L6 9',null,1.5);
-      });
-      localArt(crouch?3:0,-75+Math.sin(t*3),face.tilt+(crouch?.22:0),.79,.82,()=>{
-        const mask=new Path2D('M0-20C28-20 19 19 0 20C-19 19-28-20 0-20');
-        paintPart(mask,'#c91230');
-        ctx.clip(mask);
-        volume(0,0,18,20);
-        for(let i=0;i<12;i++) localArt(0,3,i*Math.PI/6,1,1,()=>{
-          paintPart('M0 0V25M0 7Q2 6 3.5 6M0 13Q3 10 6.5 11.26M0 19Q5 15 9.5 16.45',null,.85);
+    }
+    if (opts.inside) opts.inside();
+    if (opts.rim !== 0) {
+      ctx.strokeStyle = (mat === 'blue' || mat === 'blueBack')
+        ? 'rgba(165, 212, 255, 0.32)'
+        : mat === 'silver'
+          ? 'rgba(255, 255, 255, 0.65)'
+          : 'rgba(255, 212, 194, 0.32)';
+      ctx.lineWidth = opts.rim ?? 1.15;
+      ctx.stroke(p);
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // Embossed webbing groove with subtle hairline specular ridge so strands catch studio light!
+  function spideyLine(d, w = 0.26, color = 'rgba(28, 5, 10, 0.56)', sheen = false) {
+    const p = typeof d === 'string' ? new Path2D(d) : d;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.stroke(p);
+    if (sheen) {
+      ctx.translate(0.14, 0.14);
+      ctx.strokeStyle = 'rgba(255, 216, 204, 0.18)';
+      ctx.lineWidth = w * 0.42;
+      ctx.stroke(p);
+    }
+    ctx.restore();
+  }
+
+  function webPoint(r, [x, y]) {
+    const a = pet.spideyPitch || 0;
+    const f = pet.facing || 1;
+    const dx = x * spideyUnit;
+    const dy = (y - spideyPivotY * 32) * spideyUnit;
+    return {
+      x: pet.x + f * r * (dx * Math.cos(a) - dy * Math.sin(a)),
+      y: pet.y + r * (spideyPivotY + dx * Math.sin(a) + dy * Math.cos(a)),
+    };
+  }
+
+  function spideyTip(base, a1, L1, a2, L2) {
+    const ex = base[0] + Math.sin(a1) * L1;
+    const ey = base[1] + Math.cos(a1) * L1;
+    const wx = ex + Math.sin(a1 + a2) * L2;
+    const wy = ey + Math.cos(a1 + a2) * L2;
+    return { elbow: [ex, ey], tip: [wx, wy] };
+  }
+
+  // The cord arm reaches for the anchor, so the cord always leaves the fist in line with the arm.
+  // The cord and the arm both read this, in the same frame.
+  // An arm hinges at the centre of the chest's rounded top corner, so its cap and the corner are one curve
+  // and the arm grows out of the body at any angle. Given in the chest's own space.
+  const SPIDEY_SHOULDER = [8.3, -9.3];
+  function spideyShoulder(cx, cy, tilt, side) {
+    const x = side * SPIDEY_SHOULDER[0], y = SPIDEY_SHOULDER[1];
+    return [cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt)];
+  }
+  // He leans the same way while he aims and while he swings, so the web hand has one shoulder to work from.
+  const spideyGripTorso = [0.4, -45.5, 0.24];
+  const spideyGripShoulder = spideyShoulder(...spideyGripTorso, 1);
+  function spideyGripPose(r) {
+    const an = spidermanState.anchor, a = pet.spideyPitch || 0, f = pet.facing || 1;
+    let reach = 2.48;
+    if (an) {
+      const u = (an.x - pet.x) / (f * r), v = (an.y - pet.y) / r - spideyPivotY;
+      const x = (u * Math.cos(a) + v * Math.sin(a)) * 32, y = (v * Math.cos(a) - u * Math.sin(a) + spideyPivotY) * 32;
+      // 0 hangs straight down and pi points straight up; past 3.7 the elbow would fold behind the head.
+      reach = clamp((Math.atan2(x - spideyGripShoulder[0], y - spideyGripShoulder[1]) + Math.PI * 2) % (Math.PI * 2), 1.7, 3.7);
+    }
+    const a2 = 0.16, a1 = reach - a2 / 2;
+    const { tip } = spideyTip(spideyGripShoulder, a1, 12.2, a2, 11.2);
+    return { a1, a2, grip: [tip[0] + Math.sin(a1 + a2) * 1.6, tip[1] + Math.cos(a1 + a2) * 1.6] };
+  }
+
+  // A limb is lit across its width and not along its length, so the two halves of an arm or a leg
+  // meet at the same shade and the joint has no seam.
+  const SPIDEY_LIMB = {
+    red: ['#8c0f1b', '#c41a26', '#e8322f', '#f25a48', '#b81622'],
+    redBack: ['#560a12', '#86111b', '#a81822', '#bb2c2e', '#780d17'],
+    blue: ['#0e2550', '#193f7a', '#2a5ea8', '#4b82ca', '#20498a'],
+    blueBack: ['#091833', '#112b55', '#1b3f76', '#2d5791', '#143260'],
+  };
+  function spideyLimbGrad(mat, half) {
+    const g = ctx.createLinearGradient(-half, 0, half, 0), c = SPIDEY_LIMB[mat];
+    [0, 0.26, 0.58, 0.8, 1].forEach((at, i) => g.addColorStop(at, c[i]));
+    return g;
+  }
+  // Evens out the shading where two parts overlap, so a bent joint or a shoulder is not a separate ball.
+  function spideyJointBlend(y, rad, color) {
+    const g = ctx.createRadialGradient(0, y, 0, 0, y, rad);
+    g.addColorStop(0, color);
+    g.addColorStop(0.45, color);
+    g.addColorStop(1, color + '00');
+    ctx.fillStyle = g;
+    ctx.fillRect(-rad, y - rad, rad * 2, rad * 2);
+  }
+  function spideyCapsule(len, r1, r2, mat, inside) {
+    const p = new Path2D();
+    p.moveTo(-r1, 0);
+    p.bezierCurveTo(-r1 * 1.08, len * 0.36, -r2 * 1.04, len * 0.72, -r2, len);
+    p.arc(0, len, r2, Math.PI, 0, true);
+    p.bezierCurveTo(r2 * 1.04, len * 0.72, r1 * 1.08, len * 0.36, r1, 0);
+    p.arc(0, 0, r1, 0, Math.PI, true);
+    p.closePath();
+    spideyMat(p, mat, 0, 0, 1, { grad: spideyLimbGrad(mat, r1), edge: false, rim: 0, inside });
+    // The outline runs down the two sides and stops short of the rounded ends, where the next part joins.
+    spideyLine(
+      `M${-r1} 0C${-r1 * 1.08} ${len * 0.36} ${-r2 * 1.04} ${len * 0.72} ${-r2} ${len}` +
+      `M${r1} 0C${r1 * 1.08} ${len * 0.36} ${r2 * 1.04} ${len * 0.72} ${r2} ${len}`,
+      0.3, mat.startsWith('blue') ? 'rgba(8, 20, 46, 0.42)' : 'rgba(54, 6, 14, 0.4)'
+    );
+  }
+
+  // Pure joint-angle hinged athletic arm (smooth curved shoulder mantle + tailored gauntlet trim!).
+  function spideyHingeArm(sx, sy, a1, a2, opts = {}) {
+    const L1 = opts.L1 ?? 12.2;
+    const L2 = opts.L2 ?? 11.2;
+    const r1 = opts.r1 ?? 3.8;
+    const r2 = opts.r2 ?? 3.05;
+    const r3 = opts.r3 ?? 2.55;
+    const back = !!opts.back;
+    const redM = back ? 'redBack' : 'red';
+    const blueM = back ? 'blueBack' : 'blue';
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(-a1);
+
+    spideyCapsule(L1, r1, r2, blueM, () => {
+      // Curved anatomical red shoulder sleeve (no flat horizontal line!)
+      const sPath = new Path2D(
+        `M${-r1 * 1.3} ${-r1 * 1.3} H${r1 * 1.3} V${L1 * 0.36} ` +
+        `C${r1 * 0.9} ${L1 * 0.62} ${-r1 * 0.5} ${L1 * 0.58} ${-r1 * 1.3} ${L1 * 0.32} Z`
+      );
+      spideyMat(sPath, redM, 0, 0, 1, { grad: spideyLimbGrad(redM, r1), edge: false, rim: 0 });
+      spideyJointBlend(0, r1 * 1.7, back ? '#96161e' : '#d82a2c');
+      spideyLine(`M${-r1} ${L1 * 0.22} Q0 ${L1 * 0.34} ${r1} ${L1 * 0.22} M0 ${-r1} V${L1 * 0.52}`, 0.22, 'rgba(30,6,12,0.44)', true);
+      // Tailored sleeve cuff trim
+      spideyLine(`M${-r1 * 1.1} ${L1 * 0.34} C${-r1 * 0.45} ${L1 * 0.56} ${r1 * 0.85} ${L1 * 0.58} ${r1 * 1.15} ${L1 * 0.36}`, 0.46, 'rgba(38, 6, 14, 0.62)');
+      spideyJointBlend(L1, r2 * 1.5, SPIDEY_LIMB[blueM][2]);
+    });
+
+    ctx.translate(0, L1);
+    ctx.rotate(-a2);
+    spideyCapsule(L2, r2 * 0.98, r3, blueM, () => {
+      spideyJointBlend(0, r2 * 1.5, SPIDEY_LIMB[blueM][2]);
+      const gloveP = new Path2D(`M${-r2 * 1.3} ${L2 * 0.12} Q0 ${L2 * 0.3} ${r2 * 1.3} ${L2 * 0.12} V${L2 * 1.5} H${-r2 * 1.3} Z`);
+      spideyMat(gloveP, redM, 0, 0, 1, { grad: spideyLimbGrad(redM, r2), edge: false, rim: 0 });
+      spideyLine(`M${-r2 * 1.1} ${L2 * 0.14} Q0 ${L2 * 0.3} ${r2 * 1.1} ${L2 * 0.14}`, 0.44, 'rgba(40, 6, 14, 0.6)');
+      spideyLine(
+        `M${-r2} ${L2 * 0.28} Q0 ${L2 * 0.38} ${r2} ${L2 * 0.28} ` +
+        `M${-r2} ${L2 * 0.60} Q0 ${L2 * 0.70} ${r2} ${L2 * 0.60} ` +
+        `M${-r2 * 0.48} ${L2 * 0.2} V${L2} M0 ${L2 * 0.24} V${L2} M${r2 * 0.48} ${L2 * 0.2} V${L2}`,
+        0.22, 'rgba(32, 6, 12, 0.46)', true
+      );
+      ctx.fillStyle = 'rgba(255, 200, 185, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(r2 * 0.36, L2 * 0.44, r2 * 0.26, L2 * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.translate(0, L2);
+    if (opts.shooter !== false) {
+      spideyMat('M-2.7 -1.5 H2.7 V1.1 H-2.7 Z', 'silver', 0.8, -0.5, 4.2, { rim: 0.45, line: 0.26, weave: false });
+      ctx.fillStyle = '#202632';
+      ctx.fillRect(-0.75, -1.3, 1.5, 2.2);
+      // Tiny emitter nozzle tip facing forward along forearm
+      ctx.fillStyle = '#dce6f2';
+      ctx.fillRect(-0.5, 1.0, 1.0, 0.9);
+    }
+    ctx.rotate(opts.handRot ?? 0);
+    const hand = opts.hand ?? 'relax';
+    const finger = (x1, y1, x2, y2, w) => {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = back ? '#8e121e' : '#cc1e2a';
+      ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 205, 190, 0.26)';
+      ctx.lineWidth = w * 0.34;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    };
+    if (hand === 'thwip') {
+      spideyMat('M-2.6 -0.5 C-3.0 2.3 -1.7 4.2 0.2 4.2 C2.2 4.2 3.2 2.1 2.6 -0.5 Z', redM, 0.9, 1.1, 4.8, { rim: 0.5, line: 0.28 });
+      finger(-1.8, 3.4, -2.7, 7.8, 1.65);
+      finger(1.8, 3.4, 2.7, 8.2, 1.75);
+      finger(2.4, 1.5, 5.2, 3.0, 1.7);
+      finger(-0.4, 3.6, -0.4, 5.2, 1.75);
+      finger(0.8, 3.6, 0.8, 5.1, 1.65);
+    } else if (hand === 'wave') {
+      spideyMat('M-2.6 -0.5 C-3.0 2.4 -1.7 4.2 0.2 4.2 C2.2 4.2 3.2 2.2 2.6 -0.5 Z', redM, 0.9, 1.1, 5.0, { rim: 0.5, line: 0.28 });
+      finger(-1.9, 3.0, -3.1, 6.4, 1.35);
+      finger(-0.7, 3.6, -1.0, 7.6, 1.4);
+      finger(0.6, 3.6, 1.0, 7.4, 1.4);
+      finger(1.8, 3.1, 2.9, 6.2, 1.3);
+      finger(2.4, 1.3, 4.6, 2.3, 1.45);
+    } else if (hand === 'fist') {
+      spideyMat('M-2.8 -0.4 C-3.1 2.6 -2.0 4.5 0.2 4.5 C2.4 4.5 3.3 2.6 2.8 -0.4 Z', redM, 0.9, 1.3, 5.0, { rim: 0.6, line: 0.28 });
+      spideyLine('M-1.7 2.2 H1.7 M-1.4 3.4 H1.4', 0.24, 'rgba(42,6,12,0.48)');
+    } else {
+      spideyMat('M-2.5 -0.5 C-2.9 2.4 -1.6 4.1 0.2 4.1 C2.1 4.1 3.0 2.3 2.5 -0.5 Z', redM, 0.9, 1.1, 4.6, { rim: 0.5, line: 0.26 });
+      finger(-1.0, 3.4, -1.1, 5.7, 1.45);
+      finger(0.4, 3.6, 0.5, 6.0, 1.45);
+      finger(1.7, 3.0, 2.1, 4.9, 1.3);
+    }
+    ctx.restore();
+    if (!back) {
+      ctx.save();
+      ctx.translate(sx - Math.sign(sx) * 2.7, sy + 1.6);
+      spideyJointBlend(0, 3.7, '#d82a2c');
+      ctx.restore();
+    }
+  }
+
+  // Pure joint-angle hinged athletic leg (sleeker proportions + tailored V-notch boot trim!).
+  function spideyHingeLeg(hx, hy, a1, a2, opts = {}) {
+    const L1 = opts.L1 ?? 14.5;
+    const L2 = opts.L2 ?? 14.0;
+    const r1 = opts.r1 ?? 4.7;
+    const r2 = opts.r2 ?? 3.65;
+    const r3 = opts.r3 ?? 2.85;
+    const back = !!opts.back;
+    const redM = back ? 'redBack' : 'red';
+    const blueM = back ? 'blueBack' : 'blue';
+
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(-a1);
+
+    spideyCapsule(L1, r1, r2, blueM, () => {
+      ctx.fillStyle = 'rgba(160, 210, 255, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(r1 * 0.34, L1 * 0.46, r1 * 0.24, L1 * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      spideyJointBlend(L1, r2 * 1.5, SPIDEY_LIMB[blueM][2]);
+    });
+
+    ctx.translate(0, L1);
+    ctx.rotate(-a2);
+    spideyCapsule(L2, r2 * 0.98, r3, blueM, () => {
+      spideyJointBlend(0, r2 * 1.5, SPIDEY_LIMB[blueM][2]);
+      const bootP = new Path2D(`M${-r2 * 1.3} ${L2 * 0.16} Q0 ${L2 * 0.36} ${r2 * 1.3} ${L2 * 0.16} V${L2 * 1.5} H${-r2 * 1.3} Z`);
+      spideyMat(bootP, redM, 0, 0, 1, { grad: spideyLimbGrad(redM, r2), edge: false, rim: 0 });
+      spideyLine(
+        `M${-r2} ${L2 * 0.46} Q0 ${L2 * 0.56} ${r2} ${L2 * 0.46} ` +
+        `M${-r2} ${L2 * 0.74} Q0 ${L2 * 0.82} ${r2} ${L2 * 0.74} ` +
+        `M${-r2 * 0.45} ${L2 * 0.24} V${L2} M${r2 * 0.45} ${L2 * 0.24} V${L2}`,
+        0.21, 'rgba(32, 6, 12, 0.44)', true
+      );
+      // Crisp tailored dark-ruby V-top boot cuff seam
+      spideyLine(`M${-r2 * 1.1} ${L2 * 0.18} Q0 ${L2 * 0.36} ${r2 * 1.1} ${L2 * 0.18}`, 0.48, 'rgba(40, 6, 14, 0.62)');
+      ctx.fillStyle = 'rgba(255, 200, 185, 0.2)';
+      ctx.beginPath();
+      ctx.ellipse(r3 * 0.38, L2 * 0.62, r3 * 0.26, L2 * 0.26, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.translate(0, L2);
+    ctx.rotate(opts.footRot ?? 0);
+    const footP = new Path2D('M-3.2 -2.4 C-3.2 -3.7 1.2 -3.6 4.2 -1.3 C7.2 0.2 9.2 1.3 8.8 2.8 C8.4 3.8 6.6 4.0 0.2 4.0 C-3.2 4.0 -3.8 2.0 -3.2 -2.4 Z');
+    spideyMat(footP, redM, 2.6, -1.2, 9.2, {
+      cx: 1.8, cy: 0.8, rim: 0, line: 0.3,
+      inside: () => {
+        ctx.fillStyle = 'rgba(36, 5, 12, 0.48)';
+        ctx.fillRect(-4.2, 2.7, 14.0, 1.7);
+        spideyLine('M-0.4 -2.0 Q0.8 0.4 0.2 2.6 M3.2 -1.1 Q4.2 0.9 3.8 2.6', 0.22, 'rgba(32,6,12,0.44)', true);
+      },
+    });
+    ctx.restore();
+  }
+
+  function spideyEmblem3D(x, y, s = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = '#0f0f17';
+    ctx.strokeStyle = '#0f0f17';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.fill(new Path2D('M0 -2.9 L1.5 -1.1 L0.8 0.3 L1.8 2.1 L0 4.1 L-1.8 2.1 L-0.8 0.3 L-1.5 -1.1 Z'));
+    ctx.lineWidth = 0.82;
+    for (const side of [-1, 1]) {
+      ctx.save(); ctx.scale(side, 1);
+      ctx.beginPath();
+      ctx.moveTo(1.2, -1.3); ctx.lineTo(3.6, -2.5); ctx.lineTo(5.0, -5.0);
+      ctx.moveTo(1.4, -0.3); ctx.lineTo(4.6, -1.1); ctx.lineTo(6.4, -3.2);
+      ctx.moveTo(1.4, 0.7);  ctx.lineTo(4.8, 1.8);  ctx.lineTo(6.0, 4.6);
+      ctx.moveTo(1.0, 1.6);  ctx.lineTo(3.4, 3.2);  ctx.lineTo(4.2, 5.8);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function spideyPizza(x, y, angle) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    spideyMat('M0 0 L-5.2 -10.4 Q0 -12.2 5.4 -10.2 Z', 'skin', -1, -8, 11, { edge: 'rgba(130, 72, 16, 0.5)', line: 0.32, weave: false, inside: () => {
+      ctx.fillStyle = '#f6bc3c'; ctx.fillRect(-8, -14, 16, 16);
+      ctx.fillStyle = '#ffe082'; ctx.fillRect(-5, -10, 10, 4);
+    }});
+    ctx.strokeStyle = '#c47828'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-5.2, -10.4); ctx.quadraticCurveTo(0, -12.4, 5.4, -10.2); ctx.stroke();
+    for (const [px, py, pr] of [[-1.6, -7.2, 1.3], [2.0, -7.6, 1.2], [0.2, -4.4, 1.1]]) {
+      ctx.fillStyle = '#b42020'; ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Smooth athletic Pixar-3D torso + crisp short webbed neck + lower briefs overlapping upper hips cleanly!
+  function spideyTorso3D(cx, cy, tilt, breath) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+
+    // Subtle webbed neck bridging torso cleanly to skull base
+    spideyCapsule(6.5, 3.6, 3.4, 'red', () => {
+      spideyLine('M-3.5 2.0 Q0 2.8 3.5 2.0 M0 0 V6.5', 0.22, 'rgba(32,6,12,0.45)');
+    });
+    ctx.save();
+    ctx.translate(0, -16.5);
+    spideyCapsule(6.5, 3.6, 3.4, 'red', () => {
+      spideyLine('M-3.5 2.8 Q0 3.6 3.5 2.8 M-1.8 0 V6.5 M1.8 0 V6.5', 0.2, 'rgba(32,6,12,0.45)');
+    });
+    ctx.restore();
+
+    const bodyP = new Path2D(
+      'M0 -14.0 C3.2 -14.0 6.0 -13.7 8.3 -13.3 A4 4 0 0 1 12.3 -9.3 C12.3 -3.6 8.4 4.6 7.5 11.8 ' +
+      'C7.2 15.8 4.4 17.8 0 17.8 C-4.4 17.8 -7.2 15.8 -7.5 11.8 ' +
+      'C-8.4 4.6 -12.3 -3.6 -12.3 -9.3 A4 4 0 0 1 -8.3 -13.3 C-6.0 -13.7 -3.2 -14.0 0 -14.0 Z'
+    );
+    spideyMat(bodyP, 'blue', 3.2, -6.2, 24, {
+      cx: 0, cy: 2.0, rim: 0.5, line: 0.36,
+      inside: () => {
+        const redP = new Path2D(
+          'M-13.5 -15.0 H13.5 V-5.6 C10.4 -1.8 6.4 0.2 5.0 4.4 ' +
+          'C4.2 7.8 4.1 10.6 4.2 12.2 L0 15.4 L-4.2 12.2 ' +
+          'C-4.1 10.6 -4.2 7.8 -5.0 4.4 C-6.4 0.2 -10.4 -1.8 -13.5 -5.6 Z'
+        );
+        spideyMat(redP, 'red', 2.8, -7.2, 19.5, {
+          cx: 0, cy: 1.0, rim: 0, line: 0.32, edge: 'rgba(38, 6, 12, 0.36)',
+          inside: () => {
+            spideyLine(
+              'M-10.2 -8.2 Q0 -6.4 10.2 -8.2 M-9.2 -3.8 Q0 -2.0 9.2 -3.8 M-6.0 0.8 Q0 2.6 6.0 0.8 ' +
+              'M-4.3 5.4 Q0 7.0 4.3 5.4 M-4.0 9.8 Q0 11.2 4.0 9.8 ' +
+              'M-5.4 -12.2 Q-4.0 2 -2.6 13.8 M0 -12.8 V15.0 M5.4 -12.2 Q4.0 2 2.6 13.8',
+              0.22, 'rgba(32, 6, 12, 0.46)', true
+            );
+            ctx.fillStyle = 'rgba(255, 205, 190, 0.24)';
+            ctx.beginPath(); ctx.ellipse(2.6, -6.2 - breath * 0.3, 4.2, 2.1, -0.15, 0, Math.PI * 2); ctx.fill();
+          },
         });
-        for(const side of [-1,1]) localArt(side*2,4,-face.look*.1,side,.12+face.eye(side)*spidermanState.eyeShutter*(.78+face.lift*.18),()=>{
-          paintPart('M0 0Q6-4 14-12Q13 10 0 0Z',satin(4,-7,5,12,'#94b0c8','#ffffff','#aac9da'),2.5,'#111729');
-        });
+        // Crisp red V-belt trim line framing waist cleanly
+        spideyLine('M-7.8 11.2 L0 15.2 L7.8 11.2', 1.65, '#cb1d29');
+        spideyLine('M-7.8 11.6 L0 15.6 L7.8 11.6', 0.36, 'rgba(42,6,12,0.52)');
+        // Deep soft AO under chin
+        const chinAO = ctx.createRadialGradient(0, -13.4, 0.8, 0, -11.0, 10.2);
+        chinAO.addColorStop(0, 'rgba(40, 4, 14, 0.5)');
+        chinAO.addColorStop(1, 'rgba(40, 4, 14, 0)');
+        ctx.fillStyle = chinAO; ctx.fillRect(-13, -15, 26, 14);
+        spideyEmblem3D(0.7, -4.4, 0.94);
+      },
+    });
+    ctx.restore();
+  }
+
+  // Sleek sculpted head with sharper iconic upward-swept lenses, embossed webbing & subtle nose shadow!
+  function spideyHead3D(cx, cy, tilt, face, opts = {}) {
+    ctx.save();
+    // Smaller than the chest is wide, and lifted clear of it so the neck shows. It nods from the neck.
+    ctx.translate(cx, cy + 8);
+    ctx.rotate(tilt);
+    ctx.translate(0, -10.6);
+    ctx.scale(0.88, 0.88);
+
+    // Sleeker heroic jawline (slightly narrower chin, balanced dome)
+    const headP = new Path2D(
+      'M0 -13.2 C7.8 -13.2 10.8 -7.8 10.4 -0.8 C10.0 5.0 6.6 10.2 1.2 11.6 ' +
+      'C-0.4 12.0 -1.6 12.0 -3.0 11.2 C-7.6 8.8 -10.2 4.0 -10.2 -1.4 ' +
+      'C-10.2 -8.0 -7.2 -13.2 0 -13.2 Z'
+    );
+    spideyMat(headP, 'red', 3.2, -7.0, 17.5, {
+      cx: 0.5, cy: -0.6, rim: 0.6, line: 0.36,
+      inside: () => {
+        // Warm soft studio shadow on left cheek & jaw
+        const shade = ctx.createLinearGradient(-10.5, 8, 8.5, -7);
+        shade.addColorStop(0, 'rgba(44, 4, 12, 0.48)');
+        shade.addColorStop(0.55, 'rgba(44, 4, 12, 0.08)');
+        shade.addColorStop(1, 'rgba(255, 210, 195, 0)');
+        ctx.fillStyle = shade; ctx.fillRect(-14, -16, 28, 32);
+
+        // Subtle sculpted nose-bridge crease between the eyes
+        const nShadow = ctx.createRadialGradient(1.6, 0.6, 0.2, 1.6, 1.2, 3.8);
+        nShadow.addColorStop(0, 'rgba(38, 4, 12, 0.34)');
+        nShadow.addColorStop(1, 'rgba(38, 4, 12, 0)');
+        ctx.fillStyle = nShadow; ctx.fillRect(-4, -4, 12, 12);
+
+        // Embossed spherical webbing converging cleanly at nose bridge
+        const wx = 1.6, wy = -0.6;
+        const angles = [-1.57, -1.04, -0.52, 0, 0.52, 1.04, 1.57, 2.1, 2.62, 3.14, -2.62, -2.1];
+        let wd = '';
+        for (const a of angles) {
+          wd += `M${wx} ${wy}Q${(wx + Math.cos(a) * 7.6).toFixed(1)} ${(wy + Math.sin(a) * 7.2 - 0.8 * Math.abs(Math.cos(a))).toFixed(1)} ${(wx + Math.cos(a) * 15.5).toFixed(1)} ${(wy + Math.sin(a) * 15.5).toFixed(1)}`;
+        }
+        for (const rad of [4.0, 7.8, 11.6]) {
+          for (let i = 0; i < angles.length; i++) {
+            const a1 = angles[i], a2 = angles[(i + 1) % angles.length];
+            const x1 = wx + Math.cos(a1) * rad * 0.96, y1 = wy + Math.sin(a1) * rad;
+            const x2 = wx + Math.cos(a2) * rad * 0.96, y2 = wy + Math.sin(a2) * rad;
+            const qx = wx + ((x1 + x2) * 0.5 - wx) * 0.85, qy = wy + ((y1 + y2) * 0.5 - wy) * 0.85;
+            wd += `M${x1.toFixed(1)} ${y1.toFixed(1)}Q${qx.toFixed(1)} ${qy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+          }
+        }
+        spideyLine(wd, 0.24, 'rgba(30, 5, 11, 0.52)', true);
+
+        ctx.fillStyle = 'rgba(255, 224, 212, 0.34)';
+        ctx.beginPath(); ctx.ellipse(3.0, -7.6, 4.4, 1.85, -0.25, 0, Math.PI * 2); ctx.fill();
+
+        if (opts.eating) {
+          const chewOpen = 0.5 + 0.5 * Math.sin(pet.t * 14);
+          spideyMat('M-4.2 5.2 Q2.0 3.8 7.6 5.6 L5.2 10.2 Q0.6 11.6 -3.4 9.8 Z', 'skin', 1.8, 6.0, 8.0, { rim: 0.35, line: 0.24, weave: false });
+          ctx.strokeStyle = '#991522'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(-4.4, 5.3); ctx.quadraticCurveTo(2.0, 3.6, 7.8, 5.5); ctx.stroke();
+          ctx.fillStyle = '#5a1824';
+          ctx.beginPath(); ctx.ellipse(2.4, 7.4, 1.9, 0.5 + chewOpen * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Sharp upward-swept teardrop lenses (far eye smaller for crisp 3/4 depth!)
+        const lookX = clamp(face.look * 1.0, -1.1, 1.1);
+        const lookY = opts.lookY ?? 0;
+        const shutter = opts.asleep ? 0 : clamp(spidermanState.eyeShutter * (opts.squint ? 0.72 : opts.wide ? 1.1 : 1.0), 0, 1.12);
+        const eyes = [
+          { ex: -1.3 + lookX * 0.45, ey: -0.3 + lookY, sx: -0.74, sy: 0.94, rot: -0.06, side: -1 },
+          { ex: 4.3 + lookX * 0.45,  ey: -0.2 + lookY, sx: 1.0,   sy: 1.0,  rot: -0.03, side: 1 },
+        ];
+        for (const e of eyes) {
+          const openAmt = opts.asleep ? 0 : clamp(shutter * face.eye(e.side), 0, 1.12);
+          ctx.save();
+          ctx.translate(e.ex, e.ey);
+          ctx.rotate(e.rot);
+          ctx.scale(e.sx, e.sy);
+          if (openAmt < 0.14) {
+            ctx.strokeStyle = '#11141e'; ctx.lineWidth = 1.75; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(-1.2, 1.8); ctx.quadraticCurveTo(2.4, opts.asleep ? 2.2 : 0.4, 6.0, -1.9); ctx.stroke();
+          } else {
+            const topY = -6.0 * openAmt;
+            const botY = 3.2 - 0.55 * openAmt;
+            const frame = new Path2D(`M-1.5 2.0 C-0.3 ${(topY * 0.95).toFixed(1)} 3.6 ${(topY - 1.5).toFixed(1)} 6.8 ${(topY - 1.1).toFixed(1)} C7.2 ${(botY - 1.6).toFixed(1)} 4.4 ${botY.toFixed(1)} 1.8 ${(botY + 0.35).toFixed(1)} C-0.2 ${(botY + 0.2).toFixed(1)} -1.5 2.0 -1.5 2.0 Z`);
+            ctx.fillStyle = '#0d1019'; ctx.fill(frame);
+            ctx.strokeStyle = '#0d1019'; ctx.lineWidth = 1.55; ctx.lineJoin = 'round'; ctx.stroke(frame);
+            // Subtle gunmetal bevel sheen along bezel
+            ctx.strokeStyle = 'rgba(195, 215, 240, 0.38)'; ctx.lineWidth = 0.32; ctx.stroke(frame);
+
+            ctx.save();
+            ctx.translate(0.45, -0.05);
+            ctx.scale(0.84, 0.8);
+            const lens = new Path2D(`M-1.2 1.8 C-0.1 ${(topY * 0.9).toFixed(1)} 3.5 ${(topY * 0.9 - 1.2).toFixed(1)} 6.3 ${(topY * 0.9 - 0.9).toFixed(1)} C6.7 ${(botY - 1.5).toFixed(1)} 4.1 ${(botY - 0.1).toFixed(1)} 1.8 ${(botY + 0.15).toFixed(1)} C-0.1 ${(botY + 0.1).toFixed(1)} -1.2 1.8 -1.2 1.8 Z`);
+            const lg = ctx.createRadialGradient(2.2, -1.6 * openAmt, 0.35, 2.5, 0.6, 6.2);
+            lg.addColorStop(0, '#ffffff');
+            lg.addColorStop(0.52, '#edf4fc');
+            lg.addColorStop(0.84, '#b8cde4');
+            lg.addColorStop(1, '#7e9ab8');
+            ctx.fillStyle = lg; ctx.fill(lens);
+            ctx.clip(lens);
+            ctx.fillStyle = 'rgba(255,255,255,0.95)';
+            ctx.beginPath(); ctx.ellipse(2.5, topY * 0.42, 2.2, 0.78, -0.35, 0, Math.PI * 2); ctx.fill();
+            if (opts.happy) {
+              ctx.fillStyle = '#0d1019';
+              ctx.beginPath(); ctx.arc(2.6, botY + 2.5, 3.7, Math.PI, 0); ctx.fill();
+            }
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+      },
+    });
+    ctx.restore();
+  }
+
+  function drawWebRig(r, t, swing, carried) {
+    const face = castFace();
+    const asleep = !!state.asleep;
+    if (!asleep && spidermanState.mode !== 'perch') face.eye = () => 1;
+    const flip = spidermanState.mode === 'flip';
+    const busy = !asleep && (pet.zap > 0 || pet.zapCharge > 0);
+    const isBoss = !!pet.zapBoss;
+    const eating = !asleep && !carried && !swing && !busy && pet.chew > 0;
+    const happy = !asleep && !carried && !swing && !busy && pet.happy > 0;
+    const walking = !asleep && !carried && !swing && !busy && pet.walking;
+    const bugNear = !asleep && bugs && bugs.length > 0 && Math.hypot(bugs[0].x - pet.x, bugs[0].y - pet.y) < 420;
+    const breath = Math.sin(t * (asleep ? 1.8 : 2.8));
+    const scale = r * spideyUnit;
+    const rot = asleep ? Math.PI : (flip ? spidermanState.flipT * Math.PI * 2 : 0);
+
+    if (flip) {
+      ctx.save();
+      ctx.translate(0, spideyPivotY * r);
+      const aStart = rot - 0.85;
+      ctx.strokeStyle = 'rgba(225, 236, 250, 0.6)';
+      ctx.lineWidth = r * 0.065;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.0, aStart, aStart + 1.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    localArt(0, spideyPivotY * r, rot, scale, scale, () => {
+      ctx.translate(0, -spideyPivotY * 32);
+
+      if (asleep) {
+        const sw = Math.sin(t * 1.5) * 0.03;
+        spideyHingeLeg(-2.3, -29.0, -0.02 + sw, 0.04, { back: true, footRot: -0.06 });
+        spideyHingeLeg(2.3, -29.0, 0.02 + sw, -0.04, { footRot: -0.06 });
+        // Silk ankle loop wrapping tightly across both boots at the web cord anchor
+        ctx.strokeStyle = 'rgba(244, 248, 255, 0.96)'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(-4.0, -2.5); ctx.lineTo(4.0, -2.5); ctx.stroke();
+        spideyTorso3D(0, -45.5 - breath * 0.4, 0, breath);
+        // BOTH crossed arms cleanly in front of torso!
+        spideyHingeArm(...spideyShoulder(0, -45.5 - breath * 0.4, 0, -1), -0.28, 1.72, { shooter: false, hand: 'relax' });
+        spideyHingeArm(...spideyShoulder(0, -45.5 - breath * 0.4, 0, 1), 0.28, -1.72, { shooter: false, hand: 'relax' });
+        spideyHead3D(0, -67.0 - breath * 0.35, 0.12, face, { asleep: true });
+        return;
+      }
+
+      if (flip) {
+        spideyHingeLeg(-2.8, -30.5, 1.18, -1.85, { back: true, L1: 13.0, L2: 12.2, footRot: 0.45 });
+        spideyTorso3D(0, -45.5, 0.34, breath);
+        spideyHingeLeg(2.8, -30.5, 1.28, -1.9, { L1: 13.0, L2: 12.2, footRot: 0.45 });
+        spideyHingeArm(...spideyShoulder(0, -45.5, 0.34, 1), 0.92, 0.62, { L1: 11.2, L2: 9.8, hand: 'fist' });
+        spideyHead3D(5.6, -65.0, 0.42, face, { wide: true });
+        return;
+      }
+
+      if (carried) {
+        const k = Math.sin(t * 7.2) * 0.15;
+        spideyHingeLeg(-3.4, -30.0, -0.22 - k, -0.26, { back: true, footRot: 0.42 });
+        spideyHingeArm(...spideyShoulder(0, -46.0, 0.04, -1), -1.02 - k * 0.6, -0.35, { back: true, hand: 'wave' });
+        spideyHingeLeg(3.4, -30.0, 0.46 + k, -0.82, { footRot: 0.45 });
+        spideyTorso3D(0, -46.0, 0.04, breath);
+        spideyHingeArm(...spideyShoulder(0, -46.0, 0.04, 1), 1.22 + k * 0.6, 0.42, { hand: 'wave' });
+        spideyHead3D(0.8, -67.5, -0.04 + face.tilt * 0.5, face, { wide: true });
+        return;
+      }
+
+      if (swing) {
+        // Soaring graceful web-swing with bent trailing leg & cord locked right inside clenched fist!
+        const sh = spideyGripShoulder;
+        const { a1, a2 } = spideyGripPose(r);
+        spideyHingeLeg(-3.2, -30.0, -0.58, -0.62, { back: true, footRot: 0.72 });
+        spideyHingeArm(...spideyShoulder(0.4, -45.5, 0.24, -1), -1.12, -0.24, { back: true, hand: 'thwip' });
+        spideyTorso3D(...spideyGripTorso, breath);
+        spideyHingeLeg(3.2, -30.0, 0.94, -1.18, { footRot: 0.52 });
+        spideyHingeArm(sh[0], sh[1], a1, a2, { hand: 'fist' });
+        spideyHead3D(4.6, -65.5, 0.14, face, { squint: true });
+        return;
+      }
+
+      if (spidermanState.mode === 'aim' && spidermanState.anchor) {
+        const { a1, a2 } = spideyGripPose(r);
+        spideyHingeLeg(-3.5, -30.0, -0.22, 0.18, { back: true, footRot: 0.04 });
+        spideyHingeArm(...spideyShoulder(0, -46.2, 0.06, -1), -0.28, 0.28, { back: true, hand: 'relax' });
+        spideyHingeLeg(3.5, -30.0, 0.22, -0.18, { footRot: -0.04 });
+        spideyTorso3D(...spideyGripTorso, breath);
+        spideyHingeArm(spideyGripShoulder[0], spideyGripShoulder[1], a1, a2, { hand: 'thwip' });
+        spideyHead3D(4.6, -65.5, 0.14, face, { squint: true });
+        return;
+      }
+
+      if (busy) {
+        const recoil = pet.zap > 0 ? Math.sin(clamp(pet.zap, 0, 1) * Math.PI) * 0.08 : 0;
+        const sh = spideyShoulder(0, -45.8, 0.14, 1);
+        const a1 = 1.56 - recoil, a2 = 0.03;
+        const { tip } = spideyTip(sh, a1, 12.2, a2, 11.2);
+        spideyLiveShot = [tip[0] + 1.8, tip[1]];
+        spideyHingeLeg(-3.6, -30.0, -0.44, 0.06, { back: true, footRot: 0.36 });
+        spideyHingeArm(...spideyShoulder(0, -45.8, 0.14, -1), isBoss ? -1.48 : -0.58, isBoss ? -0.18 : 0.72, { back: true, hand: isBoss ? 'fist' : 'relax' });
+        spideyHingeLeg(3.6, -30.0, 0.48, -0.46, { footRot: -0.02 });
+        spideyTorso3D(0, -45.8, 0.14, breath);
+        spideyHingeArm(sh[0], sh[1], a1, a2, { hand: 'thwip' });
+        spideyHead3D(3.0, -67.0, 0.06, face, { squint: true });
+        return;
+      }
+
+      if (walking) {
+        // Each arm swings against the leg on its own side.
+        const ph = pet.stride || t * 9.2;
+        const s = Math.sin(ph);
+        const lean = Math.abs(s) * 0.56;
+        const bob = Math.cos(lean) * 14.5 + Math.cos(lean - 0.08) * 14.0 - 28.33;
+        spideyHingeLeg(-2.4, -30.0 - bob, -s * 0.56, Math.max(0, s) * -0.62 - 0.08, { back: true, footRot: Math.max(0, s) * 0.28 });
+        spideyHingeArm(...spideyShoulder(0.4, -45.8 - bob, 0.1 - s * 0.035, -1), s * 0.46, 0.35, { back: true, hand: 'fist' });
+        spideyHingeLeg(2.6, -30.0 - bob, s * 0.56, Math.max(0, -s) * -0.62 - 0.08, { footRot: Math.max(0, -s) * 0.28 });
+        spideyTorso3D(0.4, -45.8 - bob, 0.1 - s * 0.035, breath);
+        spideyHingeArm(...spideyShoulder(0.4, -45.8 - bob, 0.1 - s * 0.035, 1), -s * 0.46, 0.5, { hand: 'fist' });
+        spideyHead3D(2.6 - s * 0.5, -67.2 - bob, 0.05 + s * 0.02 + face.tilt * 0.25, face, { squint: bugNear });
+        return;
+      }
+
+      if (eating) {
+        const bite = 0.5 + 0.5 * Math.sin(t * 7.5);
+        spideyHingeLeg(-3.6, -30.0, -0.18, 0.12, { back: true, footRot: 0.06 });
+        spideyHingeArm(...spideyShoulder(0, -46.0 + breath * 0.5, 0.04, -1), -0.24, 0.24, { back: true, hand: 'relax' });
+        spideyHingeLeg(3.6, -30.0, 0.18, -0.12, { footRot: -0.06 });
+        spideyTorso3D(0, -46.0 + breath * 0.5, 0.04, breath);
+        const eatA1 = 0.88, eatA2 = 1.32 + bite * 0.1;
+        spideyHingeArm(...spideyShoulder(0, -46.0 + breath * 0.5, 0.04, 1), eatA1, eatA2, { hand: 'fist' });
+        const pHand = spideyTip(spideyShoulder(0, -46.0 + breath * 0.5, 0.04, 1), eatA1, 12.2, eatA2, 11.2).tip;
+        spideyHead3D(0.8, -67.8 + breath * 0.4, 0.04 + bite * 0.04, face, { eating: true, happy: true });
+        // Pizza tip sits right by the mouth, crust anchored directly in his clenched hand!
+        spideyPizza(pHand[0] - 9.0, pHand[1] - 4.0, 2.08 + bite * 0.06);
+        return;
+      }
+
+      // Polished Confident 3D Superhero Idle Stance (hip-tucked thighs, natural relaxed hero arms!)
+      const hop = happy ? Math.abs(Math.sin(t * 8.5)) * 3.8 : 0;
+      const idleWave = (happy || face.lift > 0.35) ? Math.sin(t * 7.0) * 0.22 : 0;
+      const sway = Math.sin(t * 2.2) * 0.022;
+      spideyHingeLeg(-3.5, -30.0 - hop, -0.13, 0.1, { back: true, footRot: 0.03 });
+      spideyHingeArm(...spideyShoulder(0, -46.2 - hop + breath * 0.65, sway, -1), -0.17 - sway, 0.22, { back: true, hand: 'relax' });
+      // Front leg drawn BEFORE torso pelvis overlap so thigh cap never bulges over the V-belt!
+      spideyHingeLeg(3.5, -30.0 - hop, 0.15, -0.12, { footRot: -0.03 });
+      spideyTorso3D(0, -46.2 - hop + breath * 0.65, sway, breath);
+      if (happy) {
+        spideyHingeArm(...spideyShoulder(0, -46.2 - hop + breath * 0.65, sway, 1), 2.28 + idleWave, 0.42, { hand: 'thwip' });
+      } else {
+        spideyHingeArm(...spideyShoulder(0, -46.2 - hop + breath * 0.65, sway, 1), 0.15 + sway, 0.26, { hand: 'relax' });
+      }
+      const lookTilt = clamp(face.look * 0.08, -0.08, 0.08);
+      spideyHead3D(0.6, -67.8 - hop + breath * 0.55, -lookTilt + face.tilt * 0.35, face, {
+        squint: bugNear, happy, lookY: face.look * -0.35,
       });
     });
   }
 
-  // Mark III. All landmarks, including emitters, use 32 model units per pet radius.
+  // Mark III. Ground-up Bezier-sculpted cinematic armor build.
+  // All landmarks, including emitters, use 32 model units per pet radius.
   const ironFinish = {
-    lacquer: ['#3f0513','#8a0a20','#b9132d','#df3650','#ba112c','#8d0619','#600317','#340411','#a82442'],
-    garnet: ['#190611','#570418','#800723','#b41c38','#8d061e','#620516','#480311','#1b0410','#7e132b'],
-    gold: ['#502c1d','#996843','#d9ba8a','#fff5dc','#ebd5af','#c5a277','#92724f','#533220','#e5bd83'],
-    steel: ['#15151c','#39333c','#9a9292','#f5efe5','#ada4aa','#65606a','#353342','#19131c','#8f8e9e'],
-    joint: ['#100b10','#211a20','#342934','#4d4046','#36212a','#1d101c','#120b16','#070407','#46313d'],
+    lacquer: ['#2a0406','#6e080e','#b01218','#e03a28','#bf161a','#88080e','#520408','#260306','#b82c24'],
+    garnet: ['#190305','#4a0509','#760a10','#ac1e1e','#800a10','#540509','#360306','#140204','#821918'],
+    gold: ['#3e2514','#8b633c','#d6b786','#fff7e4','#ecd5ae','#c09d6f','#866642','#462a16','#e6c48a'],
+    steel: ['#121318','#33353f','#8f919b','#f3f4f8','#a4a7b2','#5a5d68','#2d3038','#16171d','#858894'],
+    joint: ['#0d0d12','#1e1f26','#32353f','#4c505e','#30323c','#191a22','#101117','#07070a','#40434e'],
   };
   const ironStops = [0,.085,.22,.29,.385,.54,.73,.92,1];
 
-  // Move the reflected strip across the clear coat as the plate rotates.
-  // Keep the end stops fixed so the bevel stays on the edge of the panel.
   function ironMetal(material, left, right, slope = 0, y = 0) {
     const g=ctx.createLinearGradient(left,y,right,y+slope);
     const pose=ironMotion.last;
-    const offset=pose ? .13*pose.yaw+.09*pose.pitch : 0;
+    const offset=pose ? .11*pose.yaw+.07*pose.pitch : 0;
     ironFinish[material].forEach((color,i)=>{
       const t=ironStops[i];
       g.addColorStop(t+offset*4*t*(1-t),color);
@@ -10662,297 +11598,515 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     return g;
   }
 
-  function ironPlate(path, material, left, right, slope = 0, y = 0) {
-    paintPart(path,ironMetal(material,left,right,slope,y),.31,'#22041289');
+  // Smooth volumetric metallic shell with directional key light, AO edge, and Fresnel contour rim.
+  function mkShell(path, kind, lx, ly, rad, opts = {}) {
+    const p = path instanceof Path2D ? path : new Path2D(path);
+    ctx.save();
+    const g = ctx.createRadialGradient(lx, ly, rad * 0.06, opts.cx ?? lx + rad * 0.16, opts.cy ?? ly + rad * 0.24, rad);
+    if (kind === 'gold') {
+      g.addColorStop(0, '#fffbf0');
+      g.addColorStop(.24, '#f2dfb9');
+      g.addColorStop(.52, '#cca875');
+      g.addColorStop(.78, '#8d693e');
+      g.addColorStop(1, '#482e18');
+    } else if (kind === 'darkRed') {
+      g.addColorStop(0, '#b72b40');
+      g.addColorStop(.27, '#8b0c20');
+      g.addColorStop(.62, '#530415');
+      g.addColorStop(1, '#1c030a');
+    } else if (kind === 'steel') {
+      g.addColorStop(0, '#f4f6fa');
+      g.addColorStop(.32, '#9fa4b0');
+      g.addColorStop(.68, '#4d515e');
+      g.addColorStop(1, '#1d1f26');
+    } else if (kind === 'joint') {
+      g.addColorStop(0, '#4f5362');
+      g.addColorStop(.38, '#282b34');
+      g.addColorStop(.78, '#15171d');
+      g.addColorStop(1, '#0b0c10');
+    } else {
+      // Keep the red base under the clear coat. Reflections follow each
+      // plate's curvature instead of appearing as identical pin lights.
+      g.addColorStop(0, '#d4324d');
+      g.addColorStop(.2, '#b5122f');
+      g.addColorStop(.44, '#920b23');
+      g.addColorStop(.73, '#670619');
+      g.addColorStop(.94, '#390411');
+      g.addColorStop(1, '#20030a');
+    }
+    ctx.fillStyle = g;
+    ctx.fill(p);
+    // Clipped inner Fresnel rim light (gives genuine 3D studio pop on dark & light backgrounds)
+    ctx.save();
+    ctx.clip(p);
+    ctx.strokeStyle = kind === 'gold'
+      ? 'rgba(255,248,224,0.44)'
+      : kind === 'steel'
+        ? 'rgba(235,245,255,0.42)'
+        : kind === 'joint'
+          ? 'rgba(170,182,205,0.16)'
+          : 'rgba(255,192,202,0.23)';
+    ctx.lineWidth = opts.rim ?? 0.58;
+    ctx.stroke(p);
+    if (opts.inside) opts.inside();
+    ctx.restore();
+    // Soft machined border (never heavy comic ink)
+    ctx.strokeStyle = opts.edge ?? (kind === 'joint' ? 'rgba(8,9,13,0.45)' : 'rgba(28,4,8,0.38)');
+    ctx.lineWidth = opts.line ?? 0.16;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke(p);
+    ctx.restore();
   }
 
-  function ironLine(path, color = '#21061694', width = .24) {
-    paintPart(path,null,width,color);
+  // Machined recessed seam: thin dark groove paired with a subtle warm catchlight.
+  function mkSeam(d, width = 0.16, dark = 'rgba(26,3,6,0.58)', light = 'rgba(255,220,196,0.28)') {
+    const p = typeof d === 'string' ? new Path2D(d) : d;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = width;
+    ctx.stroke(p);
+    ctx.translate(0.11, 0.11);
+    ctx.strokeStyle = light;
+    ctx.lineWidth = width * 0.48;
+    ctx.stroke(p);
+    ctx.restore();
   }
 
-  // Broad reflected panels have a soft core and a finer specular edge.
+  // Soft curved specular softbox reflection inside an already-clipped plate.
   function ironReflection(x,y,rx,ry,angle,color,opacity) {
     localArt(x,y,angle,rx,ry,()=>{
-      const g=ctx.createLinearGradient(-1,0,1,0);
-      g.addColorStop(0,color+'00');
-      g.addColorStop(.22,color+'66');
-      g.addColorStop(.72,color+'cd');
-      g.addColorStop(.87,color);
+      const g=ctx.createRadialGradient(0,-.15,0.05,0,0,1.05);
+      g.addColorStop(0,color);
+      g.addColorStop(.55,color+'88');
       g.addColorStop(1,color+'00');
       ctx.globalAlpha*=opacity;
-      paintPart('M-1-.7Q0-1.2 1-.8V.72Q.55 1.23-1 .73Z',g,0);
+      oval(0,0,1,1,g,0);
     });
   }
 
+  function ironPlate(path, material, left, right, slope = 0, y = 0) {
+    const kind = material === 'garnet' ? 'darkRed' : material === 'lacquer' ? 'red' : material;
+    mkShell(path, kind, left + (right - left) * 0.32, y - 2, Math.max(4, Math.hypot(right - left, slope) * 0.9));
+  }
+
+  function ironLine(path, color = '#22060e68', width = .16) {
+    paintPart(path,null,width,color);
+  }
+
   function ironDisc(x,y,radius,material) {
-    oval(x,y,radius,radius,ironMetal(material,x-radius,x+radius,radius*.4,y),0);
+    const kind = material === 'garnet' ? 'darkRed' : material === 'lacquer' ? 'red' : material;
+    mkShell(ovalPath(x,y,radius,radius), kind, x - radius * 0.3, y - radius * 0.35, radius * 1.45, { cx: x, cy: y, rim: 0.42 });
+  }
+  function ovalPath(x,y,rx,ry) {
+    const p = new Path2D();
+    p.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+    return p;
   }
 
   function ironLight(x,y,radius,on) {
-    ironDisc(x,y,radius*1.33,'garnet');
-    oval(x,y,radius*1.18,radius*1.18,'#281929',0);
-    if(!on) return;
-    const glow=ctx.createRadialGradient(x,y,0,x,y,radius*1.2);
+    // Deep recessed machined housing with brushed gunmetal bezel
+    mkShell(ovalPath(x,y,radius*1.48,radius*1.48),'darkRed',x-radius*.4,y-radius*.5,radius*2.2,{cx:x,cy:y,rim:.48});
+    mkShell(ovalPath(x,y,radius*1.26,radius*1.26),'steel',x-radius*.3,y-radius*.4,radius*1.8,{cx:x,cy:y,rim:.36});
+    oval(x,y,radius*1.12,radius*1.12,'#141926',0);
+    if(!on) {
+      // Powered-down dark sapphire glass lens
+      const offG=ctx.createRadialGradient(x-radius*.25,y-radius*.3,0.1,x,y,radius);
+      offG.addColorStop(0,'#2b384f');
+      offG.addColorStop(.7,'#141b28');
+      offG.addColorStop(1,'#090c12');
+      oval(x,y,radius*.96,radius*.96,offG,0);
+      return;
+    }
+    const glow=ctx.createRadialGradient(x,y,0,x,y,radius*1.18);
     glow.addColorStop(0,'#ffffff');
-    glow.addColorStop(.62,'#f3faff');
-    glow.addColorStop(.8,'#cfeaff');
-    glow.addColorStop(1,'#586da4');
-    oval(x,y,radius,radius,glow,0);
-    olafShade(x,y,radius*2.4,radius*2.4,'#7ecaff',.14);
+    glow.addColorStop(.52,'#f0fbff');
+    glow.addColorStop(.74,'#9ee0ff');
+    glow.addColorStop(1,'#2d6bb8');
+    oval(x,y,radius*.98,radius*.98,glow,0);
+    // 10 crisp radial coil segments inside the glass lens
+    ctx.save();
+    ctx.strokeStyle='rgba(36,80,128,0.52)';
+    ctx.lineWidth=radius*.12;
+    for(let i=0;i<10;i++) {
+      const a=i*Math.PI/5;
+      ctx.beginPath();
+      ctx.moveTo(x+Math.cos(a)*radius*.52,y+Math.sin(a)*radius*.52);
+      ctx.lineTo(x+Math.cos(a)*radius*.98,y+Math.sin(a)*radius*.98);
+      ctx.stroke();
+    }
+    // Core ring and glass reflection
+    ctx.strokeStyle='rgba(255,255,255,0.9)';
+    ctx.lineWidth=radius*.11;
+    ctx.beginPath(); ctx.arc(x,y,radius*.48,0,Math.PI*2); ctx.stroke();
+    ctx.strokeStyle='rgba(220,245,255,0.65)';
+    ctx.lineWidth=radius*.14;
+    ctx.beginPath(); ctx.arc(x,y,radius*1.04,Math.PI*1.1,Math.PI*1.85); ctx.stroke();
+    ctx.restore();
+    olafShade(x,y,radius*2.6,radius*2.6,'#7cd2ff',.22);
+  }
+
+  // A studio strip reflected in curved metal has one sharp edge and a
+  // longer falloff across the panel. Call inside the panel's clipping path.
+  function ironStrip(x,y,rx,ry,angle,opacity) {
+    localArt(x,y,angle,rx,ry,()=>{
+      const light=ctx.createLinearGradient(-1,0,1,0);
+      light.addColorStop(0,'#f97d9c00');
+      light.addColorStop(.38,'#ff9fbd55');
+      light.addColorStop(.76,'#ffe2ecb0');
+      light.addColorStop(.86,'#fff6fc');
+      light.addColorStop(1,'#fed8ec00');
+      ctx.globalAlpha*=opacity;
+      paintPart('M-1-.64Q0-1.15 1-.86L1 .78Q0 1.18-1 .58Z',light,0);
+    });
   }
 
   function ironHelmet(eye,face,yaw,angle) {
     localArt(...eye,angle,.91,1,()=>{
-      const shell=new Path2D('M-4.68-5.41C-4.44-9.54 4.44-9.54 4.68-5.41L5 .3L3.4 5.7L2.2 7.64H-2.2L-3.4 5.7L-5 .3Z');
-      for(const side of [-1,1]){
-        const x=side*4.46;
-        oval(x,.04,.77,1.87,'#4f0918',.18);
-        oval(x,.08,.56,1.55,ironMetal('steel',x-.64,x+.55),0);
+      // Circular machined ear pods tucked symmetrically along the temples
+      for(const side of [-1,1]) {
+        const ex=side*4.68;
+        mkShell(ovalPath(ex,.45,.66,1.62),'darkRed',ex-side*.25,-.2,2.1,{cx:ex,cy:.45,rim:.28});
+        mkShell(ovalPath(ex+.05*side,.48,.42,1.22),'steel',ex-.15,-.1,1.5,{cx:ex,cy:.48,rim:.2});
       }
-      ironPlate(shell,'garnet',-5,5);
+      // Sculpted aerodynamic crimson dome shell
+      const shell=new Path2D('M0-8.15C3.55-8.15 4.92-5.9 5.0-2.1C5.06 .85 4.5 4.2 3.22 6.08C2.48 7.12 1.68 7.55 0 7.62C-1.68 7.55-2.48 7.12-3.22 6.08C-4.5 4.2-5.06 .85-5.0-2.1C-4.92-5.9-3.55-8.15 0-8.15Z');
+      mkShell(shell,'red',-1.4-yaw*1.1,-5.9,9.6,{
+        cx:0,cy:-1.2,rim:.62,
+        inside(){
+          // Overhead curved softbox highlight across crown
+          olafShade(0,-4.85,3.79,4.7,'#47010c',.75);
+          ironReflection(-1.8-yaw*1.3,-7.32,2.8,.65,-.23,'#ffe6d6',.48);
+          ironReflection(3.6-yaw,-2.2,.75,3.2,-.1,'#ffc6b0',.32);
+          // Subtle aerodynamic brow vent seams
+          mkSeam('M-1.95-7.65Q-1.6-5.7-1.28-4.25',.14,'rgba(24,3,6,0.5)','rgba(255,220,196,0.22)');
+          mkSeam('M1.95-7.65Q1.6-5.7 1.28-4.25',.14,'rgba(24,3,6,0.5)','rgba(255,220,196,0.22)');
+        }
+      });
+
       ctx.clip(shell);
-      olafShade(0,-5.86,4.2,4.6,'#55000a',.88);
-      olafShade(-2.78-yaw,-7.48,2.96,.94,'#ffc6b9',.58);
-      ironReflection(3.96-yaw,-4,.63,3,-.13,'#ffa4b2',.61);
-      localArt(yaw*2.48,face.quiet?.48:0,0,1-.21*Math.abs(yaw),1,()=>{
-        // The brow wraps around the temples. The cheek facets meet under the
-        // central bridge, with the narrowest dark reflection above the jaw.
-        const mask=new Path2D('M-4.12-5.61Q-3.32-6.32-1.68-6.72L-1.18-3.39H1.18L1.68-6.72Q3.32-6.32 4.12-5.61L4.32-.85L4.64 .46L3.47 2.78L2.68 4.84L1.67 5.84H-1.67L-2.68 4.84L-3.47 2.78L-4.64 .46L-4.32-.85Z');
-        ctx.save();
-        ctx.clip(mask);
-        const gold=ctx.createLinearGradient(-4.6,0,4.6,0);
-        const colors=['#a68360','#fff7ed','#faebd6','#d8c2a1','#ceaf87','#e8d5b8','#fffbf3','#8e6b4e'];
-        const stops=[0,.11,.22,.39,.53,.69,.88,1];
-        colors.forEach((color,i)=>gold.addColorStop(stops[i],color));
-        paintPart(mask,gold,0);
-        olafShade(-yaw*2,-3.24,4.8,4.3,'#fffce1',.91);
-        olafShade(-yaw*1.7,.02,3.6,2.14,'#52331f',.7);
-        olafShade(.37-yaw,3.34,3.68,4.38,'#604927',.81,.27);
-        olafShade(-yaw,3.66,2.67,2.72,'#3b301f',.5);
-        olafShade(0,-3.35,1.7,.55,'#fffce7',.98,.2);
-        for(const side of [-1,1]) localArt(0,0,0,side,1,()=>{
-          const shift=side*yaw;
-          ironReflection(3.27-shift,-3.34,.88,3.37,.06,'#fffefb',.71);
-          paintPart('M.36 .41L4.48-.22L4.32 1.18L2.21 4.57L1.78 2.8Z',
-            satin(1.31,2.8,2.3,-1,'#452e1800','#f3e0bc8b','#fffbf8'),0);
-          ironReflection(3.12-shift*.47,2.18,.55,2.13,.51,'#fff9ef',.78);
-          ironLine('M4.13 1.46L2.59 3.77L2.03 5.14','#8c6d52',.13);
-          ironLine('M1.7-6.62L1.23-3.34','#594126b0',.14);
-          oval(3.4,-5.47,.19,.29,'#8b7061',0,-.56);
-          oval(3.36,-5.35,.12,.16,'#e7d4bc',0);
+      // Turnable sculpted champagne-gold faceplate
+      localArt(yaw*2.15,face.quiet?.4:0,0,1-.19*Math.abs(yaw),1,()=>{
+        const mask=new Path2D('M-4.02-4.65C-3.35-5.65-2.25-6.22-1.52-6.25L-1.16-3.35C-.4-3.2 .4-3.2 1.16-3.35L1.52-6.25C2.25-6.22 3.35-5.65 4.02-4.65C4.32-3.0 4.5-.85 4.46 .4C4.2 1.9 3.55 3.4 2.75 4.88C2.15 5.6 1.25 5.88 0 5.92C-1.25 5.88-2.15 5.6-2.75 4.88C-3.55 3.4-4.2 1.9-4.46 .4C-4.5-.85-4.32-3.0-4.02-4.65Z');
+        mkShell(mask,'gold',-1.45-yaw*1.4,-3.1,8.6,{
+          cx:0,cy:.1,rim:.5,
+          inside(){
+            // The cheek planes catch two long highlights. The bridge
+            // reflects the darker ground between them.
+            const offset=yaw*1.18;
+            olafShade(-offset,-3.15,5.44,4.3,'#fff8db',.85);
+            olafShade(-offset,2.82,3.65,3.39,'#523724',.85,.21);
+            olafShade(-offset,.03,3.38,1.11,'#5d422e',.57);
+            olafShade(-offset,-3.28,1.66,.48,'#fffdeb',.92,.15);
+            for(const side of [-1,1]){
+              ironReflection(side*3.23-offset,-3.2,1.58,4.01,.11*side,'#fffef9',.85);
+            }
+            // Subtle cheekbone shadow planes & crisp bevel ridges
+            for(const side of [-1,1]) localArt(0,0,0,side,1,()=>{
+              const cheek=new Path2D('M1.18 .35C2.5 .15 3.65-.2 4.35-.5C4.2 1.5 3.5 3.1 2.4 4.8C1.9 4.5 1.55 3.9 1.25 3.2Z');
+              const cg=ctx.createLinearGradient(1.2,1.6,4.2,.4);
+              cg.addColorStop(0,'rgba(64,42,20,0.42)');
+              cg.addColorStop(.52,'rgba(246,228,194,0.2)');
+              cg.addColorStop(.86,'rgba(255,253,245,0.55)');
+              cg.addColorStop(1,'rgba(92,64,34,0.35)');
+              paintPart(cheek,cg,0);
+              mkSeam('M4.05 1.2C3.3 2.7 2.55 3.95 1.85 4.85',.12,'rgba(88,60,32,0.52)','rgba(255,250,235,0.34)');
+              mkSeam('M1.55-6.1L1.18-3.35',.12,'rgba(78,52,26,0.46)','rgba(255,248,232,0.3)');
+              oval(3.25,-4.92,.17,.26,'rgba(110,82,58,0.65)',0,-.45);
+              oval(3.22,-4.85,.1,.14,'rgba(250,238,218,0.8)',0);
+            });
+            // Lower jaw shadow
+            olafShade(.21-offset,3.98,2.6,2.13,'#452f20',.38);
+            // Eye cyan bounce glow onto cheeks
+            if(!face.quiet) olafShade(0,.05,3.8,1.1,'#9ae0ff',.2);
+          }
         });
-        ctx.restore();
-        ironLine(mask,'#280915b0',.14);
-        ironLine('M-3.9-.56Q0 .5 3.9-.56','#24171a',.38);
+
+        // Subtle red cheek trim flares framing the jaw
         for(const side of [-1,1]) localArt(0,0,0,side,1,()=>{
-          paintPart('M1.04-.06L3.99-.87Q4.21 .62 1.29 .44Z','#191524',0);
+          mkShell('M1.92 5.45C2.85 4.45 3.62 3.1 4.18 1.75L3.92 4.12C3.4 5.2 2.72 5.95 2.02 6.28Z','darkRed',3.1,3.2,3.2,{rim:.28});
+        });
+
+        mkSeam('M-3.93-.75Q0 .49 3.93-.75',.3,'#271d1b','#fff2d6');
+        // Recess the emitter under the continuous brow.
+        for(const side of [-1,1]) localArt(0,0,0,side,1,()=>{
+          const socket=new Path2D('M1.01-.12Q2.47-.34 3.99-.79Q4.04 .52 1.39 .4Z');
+          paintPart(socket,'#12101a',0);
           const h=face.eye(side);
-          if(h>.04) localArt(0,0,0,1,.2+.8*h,()=>{
-            olafShade(2.55,-.04,2.24,1.07,'#bae3ff',.45);
-            paintPart('M1.48 .03L3.71-.56Q3.52 .32 1.67 .27Z','#eefaff',0);
+          if(h>.04) localArt(0,0,0,1,.22+.78*h,()=>{
+            olafShade(2.45,-.12,2.15,.98,'#7ed6ff',.56);
+            const slit=new Path2D('M1.42 .01Q2.63-.18 3.66-.52Q3.61 .28 1.64 .21Z');
+            paintPart(slit,'#f6fdff',0);
           });
-          ironPlate('M1.76 5.3L2.96 3.71L4.11 2.23L3.67 4.34L2.38 6.08Z','lacquer',1.6,4.33);
+          mkSeam('M.95-.22C2.02-.6 3.12-.8 4.02-.84',.16,'rgba(36,16,14,0.85)','rgba(255,244,220,0.35)');
         });
-        paintPart('M-2.5 4.92L-1.52 4.38H1.52L2.5 4.92L1.77 5.98H-1.77Z',
-          satin(-2.4,4.9,4.8,0,'#946f5b','#fff7df','#91684c'),0);
-        ironLine('M-2.28 4.88L-1.54 4.31H1.54L2.28 4.88','#3f201c',.24);
-        ironPlate('M-2.47 5.57Q0 5.06 2.47 5.57L1.74 7H-1.74Z','garnet',-2.5,2.53);
-        ironLine('M-1.86 6.28H1.86','#2e0512',.25);
-        olafShade(-.28,5.85,2.49,.43,'#ff9394',.37);
+
+        // Sculpted metallic faceplate mouth slit & crimson chin guard
+        mkShell('M-2.25 4.78Q0 4.12 2.25 4.78L1.75 5.82Q0 5.56-1.75 5.82Z','gold',-.6,4.5,3.2,{cx:0,cy:5.1,rim:.24});
+        mkSeam('M-2.18 4.75Q0 4.15 2.18 4.75',.22,'rgba(32,16,12,0.85)','rgba(255,246,225,0.3)');
+        mkShell('M-2.28 5.42Q0 5.05 2.28 5.42L1.58 7.05Q0 7.28-1.58 7.05Z','red',-.5,5.55,3.4,{cx:0,cy:6.1,rim:.32});
+        mkSeam('M-1.52 6.32H1.52',.18,'rgba(26,4,6,0.72)','rgba(255,205,185,0.28)');
+        if(!face.quiet) olafShade(0,6.65,2.2,.9,'#9ae0ff',.24);
       });
     });
   }
 
-
-  // Axial coordinates let the hard plates rotate around the exposed bearings.
   function ironSegment(a,b,thickness,draw) {
     const dx=b[0]-a[0], dy=b[1]-a[1];
     localArt(...a,Math.atan2(-dx,dy),thickness,Math.max(.05,Math.hypot(dx,dy)/20),draw);
   }
 
+  function ironBootAngle(knee,sole,bank) {
+    const shinDx=sole[0]-knee[0], shinDy=sole[1]-knee[1];
+    const shinLean=clamp(Math.atan2(shinDx,Math.max(1,shinDy)),-.38,.38);
+    return lerp(shinLean*.32,1.42,bank);
+  }
+
   function ironLeg(hip,knee,sole,side,fly) {
-    const ankle=[sole[0]+fly*4,sole[1]-5.3+4.3*fly];
+    const bootAngle=ironBootAngle(knee,sole,fly);
+    const ankle=[sole[0]+Math.sin(bootAngle)*4.8,sole[1]-Math.cos(bootAngle)*4.8];
+
+    // Muscular curved athletic thigh (seamless gold alloy cylinder under angled hip cap)
     ironSegment(hip,knee,side,()=>{
-      ironPlate('M-4-1L-4.8 5L-3.8 15L-2.96 20L2.8 21L4.7 9L5.25 2L3-1Z','garnet',-4.7,5.3);
-      ironPlate('M-4.4 2L-2.55-.52L1.12-.47L4.69 1.73L4.32 10L2.46 16.38L-1.22 14.45L-3.17 10Z','gold',-4.7,4.9,1);
-      paintPart('M-1.64 .32L1.06-.34L3.45 1.24L2.12 8.67L1 11L-1 10Z','#fff2db61',0);
-      ironLine('M-2.2 .13L-1.97 6.04M1.6 12.64L2.61 7.8L3.31 8.17L3.03 12');
-      ironLine('M3.94 2L3.74 7','#fff5d4',.44);
-      olafShade(.14,8.8,2.18,5.23,'#fff6cf',.49);
-      olafShade(0,1.4,4.32,2.3,'#330617',.62);
-      ironPlate('M-3.52 14L.11 11.84L3.4 14.6L2.59 19L.2 20L-2.6 18Z','lacquer',-3.63,3.48);
+      // Inner gunmetal hip socket & muscle backing
+      mkShell('M-3.9-1.6C-4.8 3.5-4.4 13.5-3.0 20.4C-1.2 21.6 1.5 21.6 3.1 20.2C4.6 13.2 5.4 3.4 4.4-1.5C2.5-2.6-1.8-2.6-3.9-1.6Z','darkRed',-1.2,4.5,14,{cx:0,cy:9,rim:.42});
+      // Bold curved brushed-gold front thigh armor
+      mkShell('M-3.85 1.8C-3.4-1.4 3.1-1.4 4.25 1.6C4.7 6.8 3.9 13.2 2.4 16.5C.5 14.6-1.5 13.8-3.0 10.6C-3.8 7.5-4.0 4.5-3.85 1.8Z','gold',1.4,4.2,12,{
+        cx:0,cy:8,rim:.46,
+        inside(){
+          olafShade(-2,7.7,3.1,10,'#6d361f',.45);
+          ironReflection(1.59,7.2,1.26,7.35,.08,'#fffcf0',.79);
+          mkSeam('M1.32 12.6L2.11 8.14L2.9 8.61L2.77 12.9',.12);
+          mkSeam('M-1.9 .4C-1.8 3.8-1.5 6.8-.9 9.5',.13,'rgba(84,56,28,0.45)','rgba(255,248,228,0.3)');
+        }
+      });
+      // Curved crimson lower-thigh overlap plate
+      mkShell('M-3.4 13.6Q0 11.4 3.3 14.2L2.5 19.2Q0 20.4-2.5 18.8Z','red',.8,14.2,6.2,{cx:0,cy:16,rim:.36});
+      // Subtle top hip AO
+      olafShade(0,1.2,4.4,2.4,'#2a0408',.48);
     });
-    ironDisc(...knee,3.52,'joint');
-    ironDisc(knee[0]+side*2.48,knee[1],1.64,'steel');
+
+    // Machined gunmetal knee hinge + brushed-steel hydraulic pivot disc
+    ironDisc(...knee,3.25,'joint');
+    ironDisc(knee[0]+side*2.15,knee[1],1.48,'steel');
+
+    // Aerodynamic curved crimson calf greave + sculpted knee guard
     ironSegment(knee,ankle,side,()=>{
-      ironPlate('M-3.36 0Q-6.76 5.9-3.94 12L-2.65 18.3L-1.82 20L2.57 20L3.95 10L4.31 4L3.42 .6L0 2Z','garnet',-4.7,4.2);
-      ironPlate('M-2.72 6L.1 3L2.6 5.5L2.39 18.1L-.14 19.7L-2.31 18.2Z','lacquer',-2.74,3.4,-.8,9);
-      ironPlate('M-3.02 .14L-2.1-1.44L1.68-1.89L3.09-.37L2.82 2.1L.14 4L-2.9 2Z','lacquer',-3.38,3.3,2);
-      ironLine('M-2.61 6L-.05 3.66L2.44 5.46M2.24 6V14','#ff8597',.15);
-      ironLine('M-2.64 3L-2.42 10L.04 13.52L2.27 11.57M-2 17L0 16L2.18 17');
-      ironReflection(2.78,8.47,.97,5.1,.12,'#ffafd1',.59);
-      ironLine('M-3.71 4L-3.3 9','#ffbeba',.18);
-      olafShade(1.15,6.32,2,5,'#ff694d',.39);
-      olafShade(-1.47,2.41,1.9,.66,'#fff6cd',.65);
+      mkShell('M-3.65-.2C-5.8 4.4-4.7 11.4-2.75 18.2C-2.0 20.2 1.8 20.2 2.55 18.2C4.2 12.2 4.8 5.2 3.45 .2C1.8-1.2-1.8-1.2-3.65-.2Z','red',1.6,5.2,13.5,{
+        cx:0,cy:9,rim:.5,
+        inside(){
+          // Sculpted front shin crease plate
+          mkShell('M-2.45 5.2Q0 3.0 2.45 5.2L2.15 17.8Q0 19.2-2.15 17.8Z','darkRed',.8,8.5,8.5,{cx:0,cy:11,rim:.34});
+          ironStrip(2.06,8.81,1.33,6.56,.1,.48);
+          mkSeam('M-2.3 5.5Q0 3.4 2.3 5.5',.14);
+          mkSeam('M-1.95 16.5Q0 15.6 1.95 16.5',.13);
+        }
+      });
+      // Sculpted armored knee cap plate
+      mkShell('M-3.1 .2C-3.0-2.0 2.9-2.2 3.15 .2L2.8 2.4Q0 4.0-2.8 2.4Z','red',-.6,-1.1,5.2,{cx:0,cy:.8,rim:.4});
+      olafShade(-1.2,1.6,1.8,.6,'#ffe8d4',.48);
     });
-    localArt(...sole,fly*1.23,side,1,()=>{
-      ironPlate('M-3-6L-.16-7.12L2.68-6.1L3-3.5L5.9-2.36L6.28-.2L-3.02 0L-3.45-2.19Z','lacquer',-3.7,5.8);
-      ironLine('M-2.22-4.91L1.32-5.08L3-3.72','#ffd2af',.4);
-      ironPlate('M-2.3-1.2L-.61-3.39L2.9-3.2L5.05-1.33Z','garnet',-2.2,4.96);
-      ironLine('M-3-.3L5.34-.45M-.46-3.29L-1.07-6.4','#130d19',.57);
-      ironLine('M-1.69-1.93L.11-3L3-2.9M3.61-2.7L4.12-1M1.33-2.96L1.52-1','#ffaca6',.28);
+
+    // Sleek armored Mark III sabaton boot aligned straight into thruster vent
+    localArt(...sole,bootAngle,side,1,()=>{
+      mkShell('M-2.85-5.6C-.8-6.7 1.2-6.6 2.85-5.5C3.3-3.4 4.65-2.1 5.0-.25L-2.95 0L-3.25-2.3Z','red',.4,-4.4,6.4,{cx:.6,cy:-2.6,rim:.42});
+      mkShell('M-2.15-1.15C-1.3-2.9 1.6-3.1 2.7-2.8L4.15-1.15Z','darkRed',.8,-2.2,4.2,{cx:.8,cy:-1.8,rim:.26});
+      // Brushed-gold ankle collar trim
+      mkSeam('M-2.2-4.65Q.4-5.2 2.7-3.55',.22,'rgba(56,34,18,0.65)','rgba(255,232,188,0.68)');
+      mkSeam('M-2.7-.25L4.6-.35',.24,'rgba(16,12,18,0.7)','rgba(255,212,190,0.22)');
     });
   }
 
   function ironPalm(point,side,spread,lit,tilt) {
     localArt(...point,tilt,side,1,()=>{
-      ironPlate('M-3.11-2.38L-1.31-3.31L2.4-2.71L3.24 .8L2.3 3.24L-2.3 3L-3.44 1Z','lacquer',-3.4,3.42);
+      // Sculpted armored palm housing
+      mkShell('M-3.05-2.1C-2.0-3.4 1.6-3.4 2.85-2.0C3.35-.2 3.15 2.0 2.1 3.0C.4 3.4-.9 3.4-2.3 2.9C-3.3 1.9-3.45-.4-3.05-2.1Z','red',-.8,-1.2,5.6,{cx:0,cy:.4,rim:.36});
+      // Articulated armored fingers (compact at rest, heroic spread when firing)
       for(let n=0;n<5;n++){
         const thumb=n===0;
-        const x=thumb?-2.6:(n-2.5)*1.35;
-        const curl=thumb?1.11:(2.65-n)*(.13+.24*spread);
-        localArt(x,thumb?.16:2.16,curl,.83,thumb?.65:.56+.44*spread,()=>{
+        const x=thumb?-2.35:(n-2.5)*1.2;
+        const curl=thumb?.92:(2.55-n)*(.09+.26*spread);
+        localArt(x,thumb?.1:2.02,curl,.82,thumb?.65:.58+.42*spread,()=>{
           for(let i=0;i<3;i++){
-            ironPlate('M-.78 0L-.63 1.77L0 2.14L.62 1.8L.73 .03Z',i===1?'garnet':'lacquer',-.77,.83);
-            ironLine('M-.57 .4L.54 .38','#ffb69c',.19);
-            ctx.translate(0,1.88);
-            ctx.rotate((1-spread)*.58);
+            mkShell('M-.72 0C-.68 .8-.52 1.62 0 1.92C.52 1.62 .68 .8 .7 0Z',i===1?'darkRed':'red',-.2,.3,1.8,{cx:0,cy:.9,rim:.2});
+            ctx.translate(0,1.54);
+            ctx.rotate((1-spread)*.34);
           }
         });
       }
-      if(spread>.09)ironLight(0,0,spread>.84?1.35:1.01,lit);
-      else ironPlate('M-2-1L1.78-1L2 1L0 2.5L-1.83 1Z','garnet',-2,2);
+      if(spread>.09) ironLight(0,0,.98+.34*clamp((spread-.58)/.42,0,1),lit);
+      else mkShell('M-1.8-1.0Q0-1.5 1.8-1.0L1.9 1.0Q0 2.1-1.9 1.0Z','darkRed',-.4,-.5,3.2,{cx:0,cy:.2,rim:.24});
     });
   }
 
   function ironArm(shoulder,elbow,palm,side,spread,angle,lit) {
-    ironSegment(shoulder,elbow,side*.78,()=>{
-      ironPlate('M-4 1L-3.9 16L-3 21L3 20L4.54 11L4 2Z','joint',-4,4.5);
-      ironPlate('M-3.55 4L2.57 3L4.51 8L3.41 15L-2 17L-3.93 13Z','gold',-4,4.63);
-      olafShade(0,5.8,5.38,6,'#270716',.79);
-      olafShade(-.1,16,4.7,5.6,'#441c14',.71);
-      ironLine('M-3.83 11L-1.7 14L3.42 12M2 6L2.12 12');
-    });
-    localArt(...shoulder,side*.14,side,1,()=>{
-      const cap=new Path2D('M-2.99-4.17C1.35-6.88 6.36-3.6 5.12 2.37L3.88 5.31Q.64 2.31-3.22 4.15L-2.71 1.73Z');
-      ironPlate(cap,'lacquer',-3.8,5.54);
-      ctx.clip(cap);
-      olafShade(-2.04,-.24,5.96,6.7,'#410416',.78);
-      olafShade(3.83,-.75,4.62,6.47,'#ff739f',.77);
-      const light=3.53+side*ironMotion.last.yaw;
-      ironReflection(light,-.79,1.18,3.14,-.22,'#fff2fa',.75);
-      ironReflection(.37,-2.05,.76,1.88,.09,'#e75977',.42);
-      ironLine('M-2.7-3.02Q.41-5.11 2.5-3.85L2.09-.31L-.57 .32L-2.85-.02M2.07-.31L4.17 1.63L5.19 1.91','#3e0818',.22);
-      ironLine('M2.33-.65L2.7-3.48M3.23-3.5Q5.57-1.32 4.73 1.35','#ffbacd',.18);
-      ironLine('M-2.33 2.64Q.42 1.42 3.9 4.26','#460311',.28);
-      olafShade(.04,4.14,5.03,2.73,'#32000b',.9);
-      oval(.97,-1.47,.18,.22,'#490515',0);
+    // Muscular curved brushed-gold bicep sleeve
+    ironSegment(shoulder,elbow,side*.82,()=>{
+      mkShell('M-3.85 .6C-4.3 6.5-4.1 14.5-2.9 20.4Q0 21.8 3.0 20.2C4.2 14.5 4.8 7.5 4.05 1.2C2.2-.2-1.8-.2-3.85 .6Z','joint',-.8,6,13,{cx:0,cy:10,rim:.2});
+      mkShell('M-3.55 3.6C-1.2 2.2 2.4 2.2 4.1 5.2C4.5 9.2 4.0 13.8 2.9 15.8C.4 17.2-2.0 17.0-3.65 13.6C-4.1 10.2-4.0 6.4-3.55 3.6Z','gold',1.4,6.4,10.5,{cx:0,cy:9.5,rim:.4,
+        inside(){
+          olafShade(-2.18,9.5,3.16,8,'#45232a',.56);
+          ironReflection(2.31,8.2,.81,5.83,.07,'#fffbe6',.78);
+        }
+      });
+      olafShade(0,5.2,4.8,4.6,'#220408',.62);
+      olafShade(-.1,15.8,4.2,4.4,'#3a1912',.48);
+      mkSeam('M-3.4 11.4Q0 13.4 3.2 11.4',.14,'rgba(68,44,24,0.5)','rgba(255,244,218,0.28)');
     });
 
-    ironDisc(...elbow,2.96,'garnet');
+    // Smooth curved domed shoulder pauldron wrapping around the joint
+    localArt(...shoulder,side*.12,side,1,()=>{
+      const cap=new Path2D('M-3.1-3.9C.9-6.6 6.1-3.6 5.1 2.2C4.7 3.8 4.2 4.8 3.7 5.2C1.2 3.2-1.6 2.8-3.3 3.9C-3.4 1.6-3.4-1.5-3.1-3.9Z');
+      mkShell(cap,'red',2.1+ironMotion.last.yaw*side,-2.2,7.2,{
+        cx:1.0,cy:.4,rim:.56,
+        inside(){
+          const sweep=side*ironMotion.last.yaw;
+          ironReflection(3.2+sweep,-1.1,2.74,4.6,-.28,'#ff94ae',.66);
+          ironStrip(2.97+sweep,-1.34,1.59,3.82,-.24,.64);
+          ironStrip(.1+sweep,-1.8,.8,2.7,-.1,.34);
+          mkSeam('M-2.5-2.6Q.5-4.7 2.8-3.4L2.2-.35L-.5 .22L-2.8-.08',.15);
+          mkSeam('M2.2-.35L4.0 1.45L4.9 1.75',.14);
+          olafShade(.2,4.0,4.8,2.4,'#260105',.62);
+        }
+      });
+    });
+
+    // Machined elbow bearing
+    ironDisc(...elbow,2.85,'darkRed');
     localArt(...elbow,0,side,1,()=>{
-      ironDisc(1.84,0,1.17,'steel');
-      ironDisc(1.84,0,.86,'joint');
-      ironLine('M-2.4-.7Q0 .91 2.6 .27','#2d1319',.45);
+      ironDisc(1.72,0,1.08,'steel');
+      ironDisc(1.72,0,.74,'joint');
     });
+
+    // Sleek curved aerodynamic crimson forearm gauntlet
     ironSegment(elbow,palm,side,()=>{
-      ironPlate('M-3 .41L-4 4L-3.43 10L-2.3 18H2.5L4 9L3.34 1.33Z','garnet',-4.22,4);
-      ironPlate('M-2.88 1L1.6 .88L3.14 3.6L2.24 11L-.26 14.16L-2.42 9Z','lacquer',-3.11,3.6);
-      ironLine('M-2.7 4L-1.98 9L.02 12.5','#f28499',.16);
-      ironReflection(1.7,6.69,.84,4,.17,'#ffacc9',.66);
-      olafShade(.26,1.32,3.98,2.66,'#250312',.58);
-      ironLine('M-3 2L.18 4L3.11 2.04M-2.43 14L.17 15.52L2.71 14M-2 17H2');
+      mkShell('M-3.05 .4C-4.3 4.2-3.85 11.2-2.3 18.0H2.45C3.95 11.6 4.45 4.8 3.25 1.1C1.4-.2-1.4-.2-3.05 .4Z','red',1.35,5.8,12.5,{
+        cx:0,cy:9,rim:.48,
+        inside(){
+          mkShell('M-2.5 1.6Q.2 .6 2.7 3.2C3.0 6.8 2.4 10.8 0 13.8C-1.8 11.4-2.8 7.6-2.5 1.6Z','darkRed',.8,5.6,8.2,{cx:0,cy:7.6,rim:.32});
+          ironStrip(1.49,6.8,1.32,4.8,.14,.61);
+          mkSeam('M-2.8 2.2Q.1 4.1 2.9 2.2',.14);
+          mkSeam('M-2.3 14.2Q.1 15.6 2.5 14.2',.14);
+          olafShade(.2,1.2,3.8,2.2,'#220308',.48);
+        }
+      });
     });
-    const size=1+.23*clamp((spread-.55)/.45,0,1);
+
+    const size=1+.22*clamp((spread-.55)/.45,0,1);
     localArt(...palm,0,size,size,()=>ironPalm([0,0],side,spread,lit,angle));
   }
 
   function ironTorso(yaw,lit) {
-    // Turning exposes the flank underneath the overlapping breastplate.
-    if(Math.abs(yaw)>.08) localArt(0,0,0,-Math.sign(yaw),1,()=>{
-      const depth=7*Math.abs(yaw);
-      const outer=9+depth;
-      ironPlate('M6-8Q'+(outer+4)+'-10 '+outer+' 3L'+(outer-3)+' 17L6 21Z','garnet',5,outer+1);
-      for(let i=0;i<4;i++) localArt(7,3+i*3.7,-.37,(depth+2-i*.58)/6,1,()=>{
-        ironPlate('M0 0L6-1L5.46 2.32L0 3.39Z',i===0?'gold':'lacquer',0,7);
-        ironLine('M1 .22L5.64-.59','#ffc9a6',.27);
+    // Tucked rounded mechanical flank when turning
+    if(Math.abs(yaw)>.1) localArt(0,0,0,-Math.sign(yaw),1,()=>{
+      const depth=4.0*Math.abs(yaw);
+      const outer=8.0+depth;
+      mkShell('M5.5-6.6Q'+(outer+1.4)+'-6.4 '+outer+' 2.4L'+(outer-1.5)+' 14.6L5.5 18.2Z','darkRed',7.2,2,10,{cx:7,cy:6,rim:.28});
+      for(let i=0;i<3;i++) localArt(6.2,3.5+i*3.8,-.24,(depth+1.5-i*.35)/6,1,()=>{
+        mkShell('M0 0L4.8-.7L4.5 2.0L0 2.8Z',i===0?'gold':'red',2,.2,4.5,{rim:.2});
       });
     });
-    ironPlate('M-9-8L9-8L10.4 5L7.54 16L10 21L6 25L-6 25L-10 22L-8 12Z','joint',-10,10);
+
+    // Gunmetal core torso endoskeleton
+    mkShell('M-8.8-8.2C-2.5-9.8 2.5-9.8 8.8-8.2C10.4-1.2 9.4 8.5 7.4 16.0C8.8 18.6 9.8 20.6 9.8 21.8C6.6 24.4 3.5 25.0 0 25.2C-3.5 25.0-6.6 24.4-9.8 21.8C-9.8 20.6-8.8 18.6-7.4 16.0C-9.4 8.5-10.4-1.2-8.8-8.2Z','joint',-1.2,-2,18,{cx:0,cy:7,rim:.24});
+
+    // Sculpted waist flank armor + curved hip belt guards
     for(const side of [-1,1]) localArt(0,0,0,side,1,()=>{
-      ironPlate('M0 15L7 14Q10 17 11 23L8 21Q5 21 3 26L0 27Z','lacquer',-.6,11);
-      ironLine('M3 24Q5.8 17 9.5 18.2M3.6 23.8L6.3 25.4');
-      ironLine('M5 20.6Q7.18 18 9.7 19.4','#ff8587',.39);
-      for(let i=0;i<3;i++) localArt(0,6+i*3.85,0,1,1,()=>{
-        ironPlate('M2 1L8-2L8.84 2L2.38 5Z','lacquer',1,9.42);
-        ironLine('M3 1L7.81-.96','#ff9e92',.34);
+      mkShell('M0 15.2C3.8 14.4 7.4 14.6 9.6 17.6C10.6 19.6 10.8 21.4 10.4 22.8C8.2 21.2 5.4 21.4 3.2 25.4L0 26.6Z','red',4.5,17.2,9,{cx:5.2,cy:20.4,rim:.38});
+      mkSeam('M3.2 23.6Q6.2 17.4 9.5 18.4',.15);
+      for(let i=0;i<3;i++) localArt(0,6.1+i*3.85,0,1,1,()=>{
+        mkShell('M2.2 .8C4.4-.2 6.6-1.2 8.2-1.8L8.8 1.9C6.8 3.2 4.6 4.2 2.4 4.8Z','darkRed',5.2,0,6.2,{cx:5.5,cy:1.4,rim:.28});
       });
     });
-    ironPlate('M-3.52 24Q0 22.4 3.52 24L2 26.62H-2Z','garnet',-3.63,3.56);
-    olafShade(0,23.7,5,1.6,'#420014',.53);
-    ironPlate('M-5.12 5.69L0 3.33L5.12 5.69L4.68 16Q0 20.93-4.68 16Z','garnet',-5.3,5.3);
-    for(let i=2;i>=0;i--) localArt(0,6.23+i*3.76,0,1-i*.057,1,()=>{
-      const band=new Path2D('M-4.77-1.76Q0-3 4.77-1.76L4.41 1.07Q3.72 5.19 0 5.02Q-3.72 5.19-4.41 1.07Z');
-      ironPlate(band,'garnet',-5.36,5.36);
-      ctx.clip(band);
-      olafShade(.06,1.33,4.22,4.29,'#570516',.86);
-      for(const side of [-1,1]) localArt(0,0,0,side,1,()=>{
-        ironReflection(3.72+yaw*side,.69,.83,3.75,.19,'#ffa1b3',.69);
-      });
-      ironLine('M-4.27 .8C-3.12 6.19 3.12 6.19 4.27 .8','#f6aaa1',.17);
-      paintPart('M-.52 2.94H.52L.38 4.35H-.38Z','#330915',0);
-      ironLine('M-.38 4.38H.38','#cc7676',.12);
-    });
-    ironPlate('M-4-10L-11-6L-9.66 1L-4 4L4 4L9.66 1L11-6L4-10Z','joint',-11,11);
-    for(const side of [-1,1]) localArt(0,0,0,side*(1-yaw*side*.43),1,()=>{
-      const drift=side*yaw*2;
-      const ribs=new Path2D('M.1-6.78L5.01-9.72L10.69-7.86L11.43-1.01Q11.24 10.87 6.44 9.35L3.87 5.81L1.89 3.84L.04 3.33Z');
-      ironPlate(ribs,'lacquer',-1,12);
-      ctx.save();
-      ctx.clip(ribs);
-      olafShade(4,3.7,7,5.8,'#590617',.95);
-      olafShade(9.51+drift,4.72,4.45,7.14,'#ff6091',.84);
-      ironReflection(9.31+drift,5,1.31,3.78,.23,'#ffbcdd',.53);
-      for(let i=0;i<2;i++) localArt(0,i*1.61,0,1,1,()=>{
-        ironPlate('M7.48 3.17L10.37 1.42L10.49 2.31L8.31 3.93Z','gold',7.3,11,1.22,2);
-        ironLine('M7.54 3.24L10.37 1.42','#fff1de',.16);
-      });
-      ctx.restore();
 
-      const breast=new Path2D('M.06-6.68L4.13-9.21L8.06-8.14Q10.92-6.06 11.39-2.31Q8.44 2.73 5.06 5.09L2.72 2.71L.06 1.18Z');
-      ironPlate(breast,'lacquer',-.9,12.23,-2,1.5);
-      ctx.save();
-      ctx.clip(breast);
-      olafShade(3.5,-5.4,8.75,9.07,'#690516',.89,.24);
-      olafShade(5.31,1.48,6.4,6.89,'#cb213c',.75);
-      olafShade(4.99,-.41,2.67,5.79,'#760018',.41);
-      ironReflection(7.03+drift,-1.09,.95,3.08,-.55,'#e1305e',.42);
-      olafShade(9.97+drift,-1.49,4.61,7.8,'#ff6b9c',.76);
-      ironReflection(9.77+drift,-1.49,1.97,5.68,-.47,'#ffd0e7',.54);
-      ironReflection(6.38+drift,-6.07,.57,1.63,.74,'#ffafcd',.64);
-      ironLine('M9.48-5.27L11.09-2.31Q8.11 2.52 5.23 4.69','#ffcae264',.17);
-      ironLine('M4.99-7.27L7.88-6.14L8.24-4.51','#490b18aa',.18);
-      ironLine('M.31-6.51L3.9-8.55','#d5b08a',.42);
-      ctx.restore();
-      ironPlate('M2.9-8.58L3.92-11.81L7.76-9.86L10.92-7.88L9.47-5.34L6.19-8.11Z','garnet',3,11,-2,-9);
-      ironReflection(6.49+drift*.55,-8.99,.86,1.08,-.46,'#f992aa',.56);
-      ironLine('M7.16-9.82L7.35-7.92','#420416',.28);
-      ironLine('M7.43-9.52L7.62-7.82','#ff9b9d',.15);
+    // Sculpted pelvic codpiece center armor
+    mkShell('M-3.7 23.6Q0 21.8 3.7 23.6L2.2 26.4Q0 26.9-2.2 26.4Z','red',-1.0,23.2,4.4,{cx:0,cy:24.8,rim:.34});
+    olafShade(0,23.5,4.8,1.5,'#2a0208',.42);
+
+    // Tapered central abdominal armor spine + 3 smooth overlapping curved ab segments
+    mkShell('M-5.2 5.4Q0 3.0 5.2 5.4L4.7 16.0Q0 20.6-4.7 16.0Z','darkRed',-1.2,7.2,11.5,{cx:0,cy:11.6,rim:.28});
+    for(let i=2;i>=0;i--) localArt(0,6.15+i*3.72,0,1-i*.058,1,()=>{
+      const band=new Path2D('M-4.8-1.65Q0-2.95 4.8-1.65L4.4 1.15C3.5 4.7-3.5 4.7-4.4 1.15Z');
+      mkShell(band,'red',-1.2,-1.2,6.4,{
+        cx:0,cy:.8,rim:.38,
+        inside(){
+          olafShade(0,1.4,4.2,3.4,'#380308',.46);
+          for(const side of [-1,1]) localArt(0,0,0,side,1,()=>{
+            ironReflection(3.55+yaw*side,.7,.72,3.2,.18,'#ffb89e',.42);
+          });
+          mkSeam('M-4.1 .9C-2.8 5.2 2.8 5.2 4.1 .9',.13,'rgba(28,3,6,0.48)','rgba(255,212,188,0.28)');
+          paintPart('M-.48 2.85H.48L.34 4.15H-.34Z','#26060b',0);
+        }
+      });
     });
-    olafShade(0,-7.68,4.31,2.29,'#0d0613',.6);
-    ironLine('M-3.75-8.91L-1.17-7.12H1.22L3.75-8.91','#905b42',.35);
-    ironLine('M0-6.84V-3.44','#1a0a10',.27);
-    ironLine('M.26-6.23V-3.57','#ff9eaf',.1);
-    ironDisc(0,0,3.95,'garnet');
-    olafShade(0,.22,3.81,3.94,'#690014',.84);
-    ironLine('M-3.46-.7Q-3.2-2.66-1.42-3.28','#ff8598',.3);
-    ironLight(0,0,1.93,lit);
-    for(let i=0;i<10;i++) localArt(0,0,i*Math.PI/5,1,1,()=>{
-      ironLine('M0-2.16V-2.4','#acbbd472',.21);
+
+    // Broad muscular V-tapered collarbone & pectoral shell
+    mkShell('M-4.2-10.4L-11.2-6.2L-9.8 1.2L-4.2 4.0L4.2 4.0L9.8 1.2L11.2-6.2L4.2-10.4Z','joint',0,-5,12,{cx:0,cy:-3,rim:.22});
+    for(const side of [-1,1]) localArt(0,0,0,side*(1-yaw*side*.34),1,()=>{
+      const drift=side*yaw*1.8;
+      // Curved side rib/lat armor curving smoothly beneath the pec
+      const ribs=new Path2D('M.1-6.7C2.6-8.4 4.2-9.5 5.2-9.6L10.7-7.8C11.4-4.2 11.4-.5 10.6 3.5C9.9 7.2 8.2 9.4 6.3 9.2L3.8 5.8L1.8 3.8L.05 3.3Z');
+      mkShell(ribs,'darkRed',6.8+drift,1.2,12.2,{
+        cx:6.2,cy:1.2,rim:.42,
+        inside(){
+          olafShade(8.81+drift,4.66,3.2,6.6,'#ff436c',.88);
+          ironStrip(8.68+drift,4.6,1.52,4.21,.19,.63);
+          olafShade(5.73,5.64,2.72,3.85,'#410011',.76);
+          // Crisp twin angled brushed-gold side chest vents
+          for(let i=0;i<2;i++) localArt(0,i*1.65,0,1,1,()=>{
+            mkShell('M7.3 3.1L10.25 1.35L10.4 2.28L8.15 3.88Z','gold',8.4,1.8,3.2,{cx:8.8,cy:2.6,rim:.2});
+          });
+        }
+      });
+
+      // Iconic curved wide crimson Mark III breastplate
+      const breast=new Path2D('M.08-6.65C2.0-8.1 3.3-9.05 4.25-9.15L8.2-8.05C10.5-6.4 11.45-4.3 11.55-2.15C9.2 1.6 6.8 4.1 5.05 4.95L2.68 2.65L.08 1.15Z');
+      mkShell(breast,'red',6.5+drift,-5.1,11.2,{
+        cx:5.6,cy:-2.2,rim:.56,
+        inside(){
+          olafShade(3.65,-5.1,7.82,6.3,'#50020c',.8);
+          olafShade(5.63,.28,5.64,6.44,'#dd2046',.46);
+          ironReflection(9.22+drift,-1.84,2.78,6.68,-.43,'#ff95bc',.75);
+          ironStrip(8.7+drift,-1.56,2.31,5.76,-.48,.39);
+          ironReflection(3.63+drift,-2.73,.46,1.27,-.71,'#ffc6d5',.48);
+          ironReflection(5.8+drift,-6.0,1.2,1.9,.6,'#ffc6b0',.34);
+          mkSeam('M5.0-7.15L7.9-6.05L8.3-4.45',.14,'rgba(44,6,8,0.52)','rgba(255,220,200,0.28)');
+          mkSeam('M.3-6.45Q2.2-7.8 4.0-8.5',.22,'rgba(52,32,20,0.58)','rgba(232,196,146,0.58)');
+          // Real cyan Arc Reactor bounce light across the inner chest bevel!
+          if(lit) olafShade(1.5,.35,5.2,4.4,'#8ae0ff',.28);
+        }
+      });
+
+      // Sculpted armored trapezius / collarbone shoulder yoke rising cleanly to the neck
+      mkShell('M2.95-8.45L4.1-11.65Q6.2-10.9 7.8-9.75L10.85-7.75L9.45-5.25Q7.5-7.2 6.1-7.95Z','darkRed',6.2+drift*.5,-9.5,6.8,{
+        cx:6.8,cy:-8.4,rim:.4,
+        inside(){
+          ironReflection(6.5+drift*.5,-8.9,.8,1.0,-.46,'#ffb8a0',.44);
+          mkSeam('M7.1-9.7L7.35-7.8',.14);
+        }
+      });
     });
-    if(lit)olafShade(0,.79,3.29,2.26,'#c6ddff',.37);
+
+    // Stack the neck rings above the collar so the overlap remains visible.
+    for(let n=0;n<3;n++) localArt(0,-10.68+n*.94,0,1-n*.09,1,()=>{
+      mkShell('M-3.24-.49Q0 .33 3.24-.49L3.01 .54Q0 1.36-3.01 .54Z',
+        'darkRed',-1.8,.1,4.7,{cx:0,cy:.31,rim:.21});
+    });
+    // Recessed neck collar V-lip & center sternum seam
+    olafShade(0,-7.6,4.2,2.2,'#0c0710',.56);
+    mkSeam('M-3.75-8.85L-1.15-7.1H1.2L3.75-8.85',.26,'rgba(32,16,12,0.7)','rgba(222,188,140,0.55)');
+    mkSeam('M0-6.8V-3.4',.18);
+
+    // Center Arc Reactor circular mount & machined housing
+    ironDisc(0,0,3.92,'darkRed');
+    ironLight(0,0,1.95,lit);
+    if(lit) {
+      olafShade(0,.7,3.6,2.6,'#d3dfff',.35);
+      ironReflection(-2.22,-2.55,.23,1.38,.75,'#ffe1e4',.87);
+    }
   }
-
 
   const ironMotion = {last:null, from:null, time:0, action:null, start:0, duration:0};
   const ironPalmOrigin = [15.04,-84.8];
@@ -11000,6 +12154,13 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       pose.chest=mix(from.chest,pose.chest,body);
       pose.eyes=mix(from.eyes,pose.eyes,curve(0,.81));
       pose.turn=lerp(from.turn,pose.turn,curve(0,.64));
+      // Draw the leading knee up through takeoff, then extend into cruise.
+      // The returning leg folds before the soles square up for hovering.
+      const tuck=Math.sin(Math.PI*body)**2*Math.abs(pose.bank-from.bank);
+      pose.knees[1][0]+=tuck*11;
+      pose.knees[1][1]-=tuck*6;
+      pose.soles[1][0]+=tuck*6;
+      pose.soles[1][1]+=tuck*2;
       for(const key of ['bank','pitch','yaw']) pose[key]=lerp(from[key],pose[key],body);
       pose.grip=lerp(from.grip,pose.grip,curve(.13,.95));
       pose.wrist=lerp(from.wrist,pose.wrist,curve(.035,.91));
@@ -11032,16 +12193,17 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     const firing=!face.quiet&&face.busy&&beam;
     const upright={
       chest:[.36*balance,-73.4], eyes:[.58*balance,-91+.28*hover], hips:[[-5,-52],[5,-52]],
-      knees:[[-12.4,-26],[12.2,-25]], soles:[[-16.9-.64*drift,1.8-.72*drift],[16.8+.42*drift,3.1+.82*drift]],
+      knees:[[-12.4,-26],[12.2,-25.5]], soles:[[-16.8-.5*drift,2.2-.6*drift],[16.8+.5*drift,2.2+.6*drift]],
       elbows:[[-15.3-.51*hover,-66-.48*drift],[15.3+.37*hover,-66+.51*drift]],
       palms:[[-21.9-hover,-54],[21.9+hover,-54]],
       pitch:.012*balance, bank:0, yaw:face.look*.14+.065*balance, turn:face.look*.4+.075*balance,
     };
     if(fly) return {
-      ...upright, chest:[26,-27], eyes:[37,-41+.52*hover], pitch:.77+.034*drift, bank:1, yaw:.48+.05*balance, turn:.87,
-      hips:[[6,-12],[11,-10]], knees:[[-12,2+hover],[27,9+hover]],
-      soles:[[-41,7+2*drift],[-4+1.6*balance,17+1.8*hover]],
-      elbows:[[-2,-33+hover],[49,-22-drift]], palms:[[20,-32+drift],[37,-18+hover]],
+      // Sleek heroic supersonic flight: legs straight back, both arms cleanly clear of hips/thighs.
+      ...upright, chest:[14,-36], eyes:[25,-45.2+.48*hover], pitch:.92+.03*drift, bank:1, yaw:.26+.04*balance, turn:.72,
+      hips:[[-6,-24],[-1,-22]], knees:[[-22,-16+hover],[-16,-8+hover]],
+      soles:[[-42,-10+1.5*drift],[-34,2+1.5*hover]],
+      elbows:[[2,-46+hover],[0,-13-drift]], palms:[[-15,-45+drift],[-17,-1+hover]],
     };
     if(firing) return {
       ...upright, chest:ironBeamOrigin, eyes:[-6,-88.8], pitch:.035, yaw:-.84, turn:.12,
@@ -11053,12 +12215,13 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       ...upright, chest:[-1.59,-78.2], eyes:[-1.1-recoil*1.4,-91], pitch:.205, yaw:-.61, turn:.10,
       hips:[[-9,-54],[1,-54]], knees:[[-12,-30],[7,-26]],
       soles:[[-9,-5],[15,4]], elbows:[[-12,-67],[15-recoil*3,-76]],
-      palms:[[-14,-58],salute?[9,-90]:ironPalmOrigin],
+      palms:[[-18,-57],salute?[9,-90]:ironPalmOrigin],
     };
     if(inspect&&!face.quiet) return {
-      ...upright, chest:[0,-70.6], eyes:[3,-88.4], yaw:-.63, turn:-.44,
-      knees:[[-14,-26],[12,-24]], soles:[[-17,3],[21,3]],
-      elbows:[[-13,-63],[17,-65]], palms:[[-24,-55],[19,-52]],
+      // Balanced 3/4 gauntlet inspection: head aligned over neck socket, clear silhouette.
+      ...upright, chest:[0,-72.2], eyes:[-.8,-89.8], yaw:-.26, turn:-.22,
+      knees:[[-13,-26],[12,-25]], soles:[[-17,2.4],[17,2.8]],
+      elbows:[[-15,-64],[16,-65]], palms:[[-22,-55],[19+drift,-57+hover]],
     };
     const lift=face.lift*motion;
     upright.palms[1]=[22+lift*4+hover,-54-lift*13];
@@ -11071,42 +12234,47 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     const {chest,eyes,hips,knees,soles,elbows,palms,pitch,yaw,turn}=pose;
     const face=castFace();
     const lit=!face.quiet;
+    const torsoScaleX=1-Math.abs(yaw)*.22;
     localArt(0,0,0,r/32,r/32,()=>{
       const arm=index=>{
         const side=index*2-1;
-        const shoulder=[chest[0]+side*11*Math.cos(pitch)+4*Math.sin(pitch)-yaw*3,
-          chest[1]+side*11*Math.sin(pitch)-4*Math.cos(pitch)];
-        const rest=face.quiet?0:(.18+face.lift*.42)*(1-pose.bank);
+        // Seat shoulder sockets cleanly on the outer trapezius edge so chest vents stay unobstructed.
+        const shoulderEdge=index===1 ? lerp(11.4,10.65,pose.bank) : 10.65;
+        const lx=side*shoulderEdge*torsoScaleX+yaw*.22;
+        const ly=-4.1;
+        const shoulder=[chest[0]+lx*Math.cos(pitch)-ly*Math.sin(pitch),
+          chest[1]+lx*Math.sin(pitch)+ly*Math.cos(pitch)];
+        const rest=face.quiet?0:(.16+face.lift*.42)*(1-pose.bank);
         const spread=index===1?Math.max(rest,pose.grip):rest;
         const angle=index===1?pose.wrist-face.lift*.21:lerp(.32+face.lift*.28,-1.35,pose.bank);
         ironArm(shoulder,elbows[index],palms[index],side,spread,angle,lit);
       };
-      // Dark flexible underlayer bridges the shell and moving thighs.
+      // Tucked waist endoskeleton stays cleanly inside the pelvis armor in every pose.
       for (const hip of hips) {
-        ironSegment(chest,hip,1,()=>ironPlate('M-3 7H3L4.4 21L0 23L-4.4 21Z','joint',-4,4));
+        const top=[chest[0]+(hip[0]-chest[0])*.34,chest[1]+(hip[1]-chest[1])*.24];
+        ironSegment(top,hip,1,()=>mkShell('M-2.2 6H2.2L3.0 18.8L0 20.2L-3.0 18.8Z','joint',0,10,9,{cx:0,cy:12,rim:.14}));
       }
       ironLeg(hips[0],knees[0],soles[0],-1,pose.bank);
       ironLeg(hips[1],knees[1],soles[1],1,pose.bank);
       const foreground=pose.bank>.5?0:1;
       arm(1-foreground);
+      // Strong armored neck collar framed tightly into the trapezius guard.
       ironSegment(chest,eyes,1,()=>{
-        ironPlate('M-4.61 4H4.6L3.25 19H-3.28Z','joint',-4,4);
-        for(let y=8;y<=13;y+=1.52){
+        mkShell('M-4.95 3.6H4.95L3.65 19.2H-3.65Z','joint',-1.0,8,9,{cx:0,cy:11,rim:.18});
+        for(let y=6.6;y<=13.8;y+=1.62){
           localArt(0,y,0,1,1,()=>{
-            ironPlate('M-3.1 0Q0-1.12 3.1 0L3.03 1.12Q0 .45-3 1.12Z','garnet',-3.12,3.12);
-            ironLine('M-2.51 .97Q0 .21 2.51 .97','#ffada07a',.16);
+            mkShell('M-3.55 0Q0-1.2 3.55 0L3.45 1.18Q0 .48-3.45 1.18Z','red',-.8,.2,4.4,{cx:0,cy:.6,rim:.28});
           });
         }
       });
-      localArt(...chest,pitch,1-Math.abs(yaw)*.24,1,()=>{
-        ctx.transform(1,0,-yaw*.21,1,0,0);
+      localArt(...chest,pitch,torsoScaleX,1,()=>{
+        ctx.transform(1,0,-yaw*.15,1,0,0);
         ironTorso(yaw,lit);
       });
       arm(foreground);
       ironHelmet(eyes,face,turn,face.tilt*.48+pose.bank*.41);
     });
   }
-
 
   function drawSerpentHead(radius) {
     const face=castFace(), green='#228349', cream='#ffedbb';
@@ -15270,7 +16438,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
 
     // Silver ring wraps on handle
     c.strokeStyle = '#a6b4c9';
-    c.lineWidth = Math.max(1, r * 0.02);
+    c.lineWidth = r * 0.02;
     for (let y = r * 0.12; y < handleL - r * 0.08; y += r * 0.1) {
       c.beginPath();
       c.moveTo(-handleW * 0.5, y);
@@ -15285,7 +16453,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     c.fill();
     // Leather strap loop
     c.strokeStyle = '#4a2f1b';
-    c.lineWidth = Math.max(1.5, r * 0.035);
+    c.lineWidth = r * 0.035;
     c.beginPath();
     c.moveTo(0, handleL);
     c.bezierCurveTo(-r * 0.08, handleL + r * 0.18, r * 0.08, handleL + r * 0.22, 0, handleL + r * 0.06);
@@ -15299,7 +16467,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
 
     // Beveled rectangular prism block
     // Top beveled cap
-    c.fillStyle = '#8f9db0';
+    c.fillStyle = powered ? '#8f9db0' : '#5a554b';
     c.beginPath();
     c.moveTo(-headW * 0.5 + chamfer, headY);
     c.lineTo(headW * 0.5 - chamfer, headY);
@@ -15310,8 +16478,9 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
 
     // Main hammer face
     const blockGrad = c.createLinearGradient(0, headY + chamfer, 0, 0);
-    blockGrad.addColorStop(0, '#758396');
-    blockGrad.addColorStop(0.5, '#566275');
+    blockGrad.addColorStop(0, '#54514f');
+    blockGrad.addColorStop(.21, powered ? '#8ce6ff' : '#bcc7cf');
+    blockGrad.addColorStop(.6, powered ? '#1886ad' : '#45423e');
     blockGrad.addColorStop(1, '#3b4454');
     c.fillStyle = blockGrad;
     c.fillRect(-headW * 0.5, headY + chamfer, headW, headH - chamfer * 2);
@@ -15327,7 +16496,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     c.fill();
 
     // Side striking face plates (left and right bevels)
-    c.fillStyle = '#9cb0c7';
+    c.fillStyle = powered ? '#9cb0c7' : '#746e61';
     c.beginPath();
     c.moveTo(-headW * 0.5, headY + chamfer);
     c.lineTo(-headW * 0.5 + chamfer * 0.5, headY + chamfer);
@@ -15347,8 +16516,8 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
 
     // Norse Triquetra Knot etching on center face
     const centerY = headY + headH * 0.5;
-    c.strokeStyle = powered ? '#cceeff' : '#455060';
-    c.lineWidth = Math.max(1, r * 0.025);
+    c.strokeStyle = powered ? '#cceeff' : '#282520';
+    c.lineWidth = r * 0.025;
     c.beginPath();
     const trR = r * 0.08;
     for (let a = 0; a < 3; a++) {
@@ -15366,7 +16535,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       c.strokeStyle = 'hsla(190, 100%, 85%, 0.8)';
       c.shadowColor = '#00f0ff';
       c.shadowBlur = r * 0.2;
-      c.lineWidth = Math.max(1.5, r * 0.03);
+      c.lineWidth = r * 0.03;
       c.strokeRect(-headW * 0.5, headY + chamfer, headW, headH - chamfer * 2);
       c.restore();
     }
@@ -15376,7 +16545,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   function drawStormbreaker(c, r, powered) {
     c.save();
     // Groot-wood organic branched handle
-    const handleL = r * 0.95;
+    const handleL = r * 1.33;
     const woodGrad = c.createLinearGradient(-r * 0.08, 0, r * 0.08, 0);
     woodGrad.addColorStop(0, '#3e2412');
     woodGrad.addColorStop(0.4, '#5e381c');
@@ -15392,7 +16561,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
 
     // Vine tendrils wrapped around handle
     c.strokeStyle = '#445726';
-    c.lineWidth = Math.max(1, r * 0.02);
+    c.lineWidth = r * 0.02;
     for (let v = 0.2; v < 0.85; v += 0.2) {
       c.beginPath();
       c.ellipse(0, handleL * v, r * 0.05, r * 0.02, 0.4, 0, Math.PI);
@@ -15424,7 +16593,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     c.closePath();
     c.fill();
     c.strokeStyle = '#cce7ff';
-    c.lineWidth = Math.max(1, r * 0.025);
+    c.lineWidth = r * 0.025;
     c.stroke();
 
     // Back: Blunt heavy war hammer head (facing -X)
@@ -15457,7 +16626,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       c.strokeStyle = '#d6f5ff';
       c.shadowColor = '#00e5ff';
       c.shadowBlur = r * 0.25;
-      c.lineWidth = Math.max(1.5, r * 0.035);
+      c.lineWidth = r * 0.035;
       c.beginPath();
       c.moveTo(r * 0.05, -r * 0.25);
       c.lineTo(r * 0.35, -r * 0.4);
@@ -15487,7 +16656,12 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     const vy = (pet.held ? pet.vy : (pet.dragVy || flightVy || 0));
     const rawSpeed = Math.hypot(vx, vy) || (pet.dragSpeed || (isDesktopFlying ? 260 : 0));
 
-    pet.thorSpeed = (pet.thorSpeed || 0) * 0.82 + rawSpeed * 0.18;
+    const dt = pet.t - pet.thorTime;
+    const snap = !Number.isFinite(dt) || dt < 0 || dt > .5 || reduceMotion;
+    pet.thorTime = pet.t;
+    const follow = (value, target, rate) => snap || value == null ? target :
+      target + (value - target) * Math.exp(-rate * dt);
+    pet.thorSpeed = follow(pet.thorSpeed, rawSpeed, 12);
 
     // Facing direction: immediately turn into drag / flight motion
     if (charging || firing) {
@@ -15506,19 +16680,12 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     // Aerodynamic banking pitch
     const forwardV = vx * f;
     let targetPitch = 0;
-    if (charging || firing) {
-      const r = petR();
-      const targetX = pet.zapX !== undefined ? pet.zapX : (pet.x + f * 120);
-      const targetY = pet.zapY !== undefined ? pet.zapY : (groundY - 9 * scale);
-      const dy = targetY - (pet.y - r * 1.3);
-      const dx = Math.max(24, Math.abs(targetX - pet.x));
-      targetPitch = clamp((dy / dx) * 0.75, -0.45, 0.45);
-    } else if (isCarried) {
+    if (isCarried) {
       targetPitch = clamp((forwardV / 650) + (vy / 900), -0.22, 0.22);
     } else if (pet.isHostFlying || isDesktopFlying || (pet.mode === 'fly' && Math.abs(forwardV) > 15)) {
       targetPitch = clamp((forwardV / 750) + (vy / 950), -0.20, 0.20);
     }
-    pet.thorPitch = (pet.thorPitch || 0) * 0.78 + targetPitch * 0.22;
+    pet.thorPitch = charging || firing ? 0 : follow(pet.thorPitch, targetPitch, 15);
 
     const pwr = getThorPower();
     const isStormbreaker = pwr.isStormbreaker;
@@ -15530,6 +16697,18 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     const isHostFlying = pet.mode === 'fly' && (pet.isHostFlying || isDesktopFlying || Math.abs(flightVx) > 10 || Math.abs(flightVy) > 10);
     const isBrowserFlying = !DESKTOP && pet.mode === 'fly' && Math.hypot(pet.vx || 0, pet.vy || 0) > 10;
     const isFlyingNow = (isMovingDrag || isHostFlying || isBrowserFlying || (pet.thorSpeed || 0) > 25 || pet.flying) && !charging && !firing && !asleep;
+
+    const attackFrame = charging || firing ? ctx.getTransform() : null;
+    const flight = attackFrame ? 0 : follow(pet.thorPose?.flight, isFlyingNow ? 1 : 0, 9);
+    const lift = firing ? 1 : follow(pet.thorLift, charging ? 1 : 0, charging ? 23 : 10);
+    pet.thorLift = firing && !isThrow ? 0 : lift;
+    const release = firing && !isThrow;
+    const windup = charging && !isThrow ? clamp(1 - pet.zapCharge/.12, 0, 1) : 0;
+    const strike = release ? 1 : attackFrame || isFlyingNow
+      ? windup*windup*(3-2*windup)
+      : follow(pet.thorPose?.strike, 0, 14);
+    const pose = thorPose(flight, lift * (1-strike), isStormbreaker, reduceMotion ? 0 : pet.t, strike);
+    pet.thorPose = pose;
 
     // Stage body bob and life
     stageBody({
@@ -15543,7 +16722,15 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       // Breathing kinematics
       const breathe = asleep ? Math.sin(t * 1.5) * 0.015 : (isFlyingNow ? 0 : Math.sin(t * 2.6) * 0.022);
       ctx.scale(f * (1 + breathe * 0.25), 1 + breathe);
-      ctx.rotate(pet.thorPitch);
+      if (attackFrame) {
+        ctx.setTransform(attackFrame);
+        ctx.translate(pet.x, pet.y);
+        ctx.scale(f, 1);
+      } else {
+        ctx.translate(0, -r*1.25);
+        ctx.rotate(pet.thorPitch);
+        ctx.translate(0, r*1.25);
+      }
 
       // -------------------------------------------------------------
       // 1. GOD OF THUNDER ELECTRIC AURA
@@ -15563,33 +16750,35 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
         ctx.ellipse(0, -r * 0.95, auraR * 1.1, auraR * 1.25, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Branching lightning sparks dancing around body
-        const numSparks = (charging || firing ? 7 : (isFlyingNow ? 5 : (isStormbreaker ? 4 : 2)));
-        ctx.strokeStyle = '#ffffff';
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 10;
-        ctx.lineWidth = Math.max(1.4, r * 0.045);
-        for (let i = 0; i < numSparks; i++) {
-          const ph = (t * 9 + i * 1.4) % (Math.PI * 2);
-          const ang = (i / numSparks) * Math.PI * 2 + Math.sin(t * 12 + i) * 0.4;
-          const dist = r * (0.8 + Math.sin(ph) * 0.4);
-          const sxPt = Math.cos(ang) * dist;
-          const syPt = -r * 0.95 + Math.sin(ang) * dist * 1.2;
-          ctx.beginPath();
-          ctx.moveTo(sxPt, syPt);
-          ctx.lineTo(sxPt + (Math.sin(t * 22 + i) * r * 0.28 - r * 0.14), syPt + (Math.cos(t * 22 + i) * r * 0.28 - r * 0.14));
-          ctx.lineTo(sxPt + (Math.sin(t * 32 + i) * r * 0.4 - r * 0.2), syPt + (Math.cos(t * 32 + i) * r * 0.4 - r * 0.2));
-          ctx.stroke();
+        // Arcs fan from the socket while the weapon is in hand.
+        if (attackFrame && !(firing && isThrow) && !reduceMotion) {
+          const source = thorOrigin(r);
+          const x = (source.x - pet.x)*f, y = source.y - pet.y;
+          ctx.strokeStyle = '#abedff';
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 6;
+          ctx.lineWidth = r*.011;
+          ctx.globalAlpha = Math.min(.9, .6*lightningMult);
+          for (let i = 0; i < 5; i++) {
+            const a = i*1.257 + Math.sin(t*12+i)*.28;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            for (let j = 1; j <= 7; j++) {
+              const offset = Math.sin(t*38+i*9+j*4)*.044;
+              ctx.lineTo(x+r*(Math.cos(a)*j*.065+offset), y+r*(Math.sin(a)*j*.065-offset));
+            }
+            ctx.stroke();
+          }
         }
         ctx.restore();
       }
 
-      drawThunderRig(r,t,isStormbreaker,isFlyingNow,firing&&isThrow);
+      drawThunderRig(r, reduceMotion ? 0 : t, isStormbreaker, pose, firing && isThrow);
 
       // -------------------------------------------------------------
       // 3. CUTE STATIC SPARKS ON MJOLNIR WHILE HOVERING
       // -------------------------------------------------------------
-      if (isCarried && !isFlyingNow) {
+      if (isCarried && !isFlyingNow && !attackFrame) {
         ctx.save();
         ctx.strokeStyle = '#ffffff';
         ctx.shadowColor = '#38bdf8';
@@ -15597,8 +16786,8 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
         ctx.lineWidth = Math.max(1.2, r * 0.035);
         for (let s = 0; s < 3; s++) {
           const spPhase = (t * 6 + s * 1.2) % (Math.PI * 2);
-          const mx = r * .85 + Math.cos(spPhase) * r * 0.10;
-          const my = -r * (isStormbreaker?1.68:1.53) + Math.sin(spPhase) * r * 0.10;
+          const mx = r * thorUnit * pose.head[0] + Math.cos(spPhase) * r * 0.10;
+          const my = r * thorUnit * pose.head[1] + Math.sin(spPhase) * r * 0.10;
           ctx.beginPath();
           ctx.moveTo(mx, my);
           ctx.lineTo(mx + Math.sin(t * 20 + s) * r * 0.15, my - r * 0.08);
@@ -15612,7 +16801,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       // -------------------------------------------------------------
       if (pet.chew > 0 && !isCarried && !asleep) {
         ctx.save();
-        ctx.translate(r * 0.06, -r * 1.56);
+        ctx.translate(r * 0.06, -r * 1.92);
         ctx.rotate(0.2 + Math.sin(t * 15) * 0.15);
         // Golden tankard
         ctx.fillStyle = '#d97706';
@@ -15622,28 +16811,6 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
         ctx.beginPath();
         ctx.arc(0, -r * 0.16, r * 0.13, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
-      }
-
-      // -------------------------------------------------------------
-      // 5. SUPERSONIC FLIGHT LIGHTNING STREAMERS
-      // -------------------------------------------------------------
-      if (isFlyingNow) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = '#ffffff';
-        ctx.shadowColor = '#00d2ff';
-        ctx.shadowBlur = 12;
-        ctx.lineWidth = Math.max(1.6, r * 0.045);
-        for (let i = 0; i < 4; i++) {
-          const py = -r * 0.65 + (i - 1.5) * r * 0.35;
-          const streamLen = r * 0.85 + Math.sin(t * 18 + i) * r * 0.45;
-          ctx.beginPath();
-          ctx.moveTo(-r * 0.65, py);
-          ctx.lineTo(-r * 0.65 - streamLen * 0.5, py + Math.sin(t * 22 + i) * r * 0.15);
-          ctx.lineTo(-r * 0.65 - streamLen, py);
-          ctx.stroke();
-        }
         ctx.restore();
       }
 
@@ -15660,7 +16827,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
         for (let z = 0; z < 3; z++) {
           const zPhase = (t * 0.9 + z * 0.33) % 1;
           const zx = -r * 0.15 + zPhase * r * 0.45;
-          const zy = -r * 1.95 - zPhase * r * 0.7;
+          const zy = -r * 2.25 - zPhase * r * 0.7;
           ctx.globalAlpha = Math.sin(zPhase * Math.PI) * 0.85;
           ctx.fillText(runes[z % runes.length], zx, zy);
         }
@@ -15699,9 +16866,11 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     ctx.globalCompositeOperation = 'lighter';
 
     if (style === 'weaponThrow' || isBoss) {
-      const hasStormbreaker = thorState.weapon === 'stormbreaker';
+      const hasStormbreaker = getThorPower().isStormbreaker;
+      const pose = pet.thorPose || thorPose(0,1,hasStormbreaker,0);
+      const weaponSize = r * thorUnit * pose.size;
       let wx = ox, wy = oy;
-      const spin = (1 - k) * 35;
+      const spin = pose.angle + pose.bank + (reduceMotion ? 0 : (1 - k) * Math.PI * 4);
       let isImpact = false;
 
       if (k > 0.45) {
@@ -15717,11 +16886,14 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
 
       ctx.save();
       ctx.translate(wx, wy);
+      ctx.scale(pet.facing, 1);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.rotate(spin);
+      ctx.translate(0, r * thorUnit * pose.inset);
       if (hasStormbreaker) {
-        ctx.rotate(spin);
-        drawStormbreaker(ctx, r * 1.1, true);
+        drawStormbreaker(ctx, weaponSize, true);
       } else {
-        drawMjolnir(ctx, r * 1.1, true, spin);
+        drawMjolnir(ctx, weaponSize, true, 0);
       }
       ctx.restore();
 
@@ -15960,6 +17132,8 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     } else {
       spidermanState.eyeShutter = Math.min(1.0, spidermanState.eyeShutter + dt * 16);
     }
+    // He keeps his eyes on the anchor: a blink in the fifth of a second he aims reads as a wince.
+    if (spidermanState.mode !== 'perch') spidermanState.eyeBlinkTimer = Math.max(spidermanState.eyeBlinkTimer, 0.5);
 
     if (state.asleep) {
       if (!spidermanState.sleepAnchor) {
@@ -15987,7 +17161,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       if (spidermanState.sleepZTimer >= 1.4 && !spidermanState.sleepDragging) {
         spidermanState.sleepZTimer = 0;
         if (typeof spawn === 'function') {
-          spawn('z', pet.x + (pet.facing || 1) * 10, pet.y + 6, 1, { vy: -30, size: 7, dur: 2.2 });
+          spawn('z', pet.x + r * 0.7, pet.y - r * 0.35, 1, { spread: 2, vx: 10, vy: -45, size: 9, dur: 2 });
         }
       }
 
@@ -16207,7 +17381,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       spidermanState.modeTimer += dt;
       pet.walking = true;
       pet.walkDir = pet.facing || 1;
-      pet.x += (pet.facing || 1) * 48 * dt;
+      pet.x += (pet.facing || 1) * 84 * dt;
       pet.ax = pet.x;
       clampSpiderman();
       if (spidermanState.modeTimer >= 0.75) {
@@ -16221,27 +17395,64 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   }
 
   function drawWebSplat(c, x, y, splatR) {
+    if (splatR <= 0.5) return;
     c.save();
-    c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    c.lineWidth = Math.max(1.2, splatR * 0.08);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
     const spokes = 8;
+    const lengths = [1.0, 0.84, 1.08, 0.78, 0.96, 0.88, 1.04, 0.82];
+    const pts = [];
     for (let i = 0; i < spokes; i++) {
-      const a = (i / spokes) * Math.PI * 2;
-      c.beginPath();
-      c.moveTo(x, y);
-      c.lineTo(x + Math.cos(a) * splatR, y + Math.sin(a) * splatR);
-      c.stroke();
-      if (i % 2 === 0) {
-        c.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        c.beginPath();
-        c.arc(x + Math.cos(a) * (splatR * 0.6), y + Math.sin(a) * (splatR * 0.6), splatR * 0.12, 0, Math.PI * 2);
-        c.fill();
-      }
+      const a = (i / spokes) * Math.PI * 2 + 0.14;
+      pts.push({ a, len: splatR * lengths[i], x: x + Math.cos(a) * splatR * lengths[i], y: y + Math.sin(a) * splatR * lengths[i] });
     }
-    // Concentric web ring
+    // Outer soft slate casing so white silk reads cleanly on light AND dark backgrounds
+    const strokeSilk = (drawFn) => {
+      c.strokeStyle = 'rgba(70, 92, 128, 0.42)';
+      c.lineWidth = Math.max(2.0, splatR * 0.13);
+      drawFn();
+      c.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+      c.lineWidth = Math.max(1.0, splatR * 0.065);
+      drawFn();
+    };
+    strokeSilk(() => {
+      c.beginPath();
+      for (const p of pts) { c.moveTo(x, y); c.lineTo(p.x, p.y); }
+      c.stroke();
+    });
+    // Concave sagging concentric web rings
+    for (const ring of [0.34, 0.64, 0.9]) {
+      strokeSilk(() => {
+        c.beginPath();
+        for (let i = 0; i < spokes; i++) {
+          const p1 = pts[i];
+          const p2 = pts[(i + 1) % spokes];
+          const x1 = lerp(x, p1.x, ring), y1 = lerp(y, p1.y, ring);
+          const x2 = lerp(x, p2.x, ring), y2 = lerp(y, p2.y, ring);
+          const mx = x + ((x1 + x2) * 0.5 - x) * 0.8;
+          const my = y + ((y1 + y2) * 0.5 - y) * 0.8;
+          if (i === 0) c.moveTo(x1, y1);
+          c.quadraticCurveTo(mx, my, x2, y2);
+        }
+        c.closePath();
+        c.stroke();
+      });
+    }
+    // Glistening anchor attachment pads on tips
+    c.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    c.strokeStyle = 'rgba(70, 92, 128, 0.35)';
+    c.lineWidth = 0.7;
+    for (let i = 0; i < spokes; i += 2) {
+      const p = pts[i];
+      c.beginPath();
+      c.arc(p.x, p.y, Math.max(1.2, splatR * 0.1), 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    }
+    // Center glossy silk knot
     c.beginPath();
-    c.arc(x, y, splatR * 0.5, 0, Math.PI * 2);
-    c.stroke();
+    c.arc(x, y, Math.max(1.4, splatR * 0.14), 0, Math.PI * 2);
+    c.fill();
     c.restore();
   }
 
@@ -16254,10 +17465,6 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     const isSwinging = !!(pet.spideySwinging || spidermanState.mode === 'swing' || spidermanState.mode === 'flip');
     const vx = (pet.held ? pet.vx : (pet.dragVx || 0));
     const vy = (pet.held ? pet.vy : (pet.dragVy || 0));
-    const rawSpeed = Math.hypot(vx, vy) || (pet.dragSpeed || 0);
-
-    pet.spideySpeed = (pet.spideySpeed || 0) * 0.84 + rawSpeed * 0.16;
-
     // Determine facing direction
     if (charging || firing) {
       if (pet.zapX !== undefined && Math.abs(pet.zapX - pet.x) > 2) {
@@ -16278,21 +17485,40 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     if (asleep) {
       targetPitch = pet.spideyPitch || 0;
     } else if (isCarried) {
-      targetPitch = clamp((vx / 1500) * 0.35, -0.32, 0.32);
+      targetPitch = (pet.facing || 1) * clamp((vx / 1500) * 0.35, -0.32, 0.32);
     } else if (isSwinging) {
-      targetPitch = f * 0.22 * Math.sin(spidermanState.swingT * Math.PI);
+      // The canvas is mirrored by facing below, so a forward lean is positive both ways.
+      targetPitch = 0.22 * Math.sin(spidermanState.swingT * Math.PI);
     }
     if (!asleep) {
-      pet.spideyPitch = (pet.spideyPitch || 0) * 0.82 + targetPitch * 0.18;
+      // Eased by time, not per frame: the pet is drawn at 30 fps or less depending on what it is doing.
+      const step = clamp(pet.t - (spidermanState.pitchAt ?? pet.t), 0, 0.1);
+      pet.spideyPitch = lerp(pet.spideyPitch || 0, targetPitch, 1 - Math.exp(-step * 12));
     }
+    spidermanState.pitchAt = pet.t;
 
-    // -------------------------------------------------------- Procedural Dynamic Web Line & Anchor Splat
+    // Single crisp translucent-silver silk cord helper (no hollow railroad-track look!)
+    const drawSilkLine = (x1, y1, mx, my, x2, y2, w) => {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(130, 146, 168, 0.55)';
+      ctx.lineWidth = w + 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(mx, my, x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(248, 250, 255, 0.96)';
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(mx, my, x2, y2);
+      ctx.stroke();
+    };
     const r = petR();
     if (asleep && spidermanState.sleepAnchor) {
       const sa = spidermanState.sleepAnchor;
       const pitch = pet.spideyPitch || 0;
-      const feetX = pet.x + f * Math.sin(pitch) * r * 2.1;
-      const feetY = pet.y - r * 2.1 * Math.cos(pitch);
+      const feetX = pet.x + f * Math.sin(pitch) * r * 2.16;
+      const feetY = pet.y - r * 2.16 * Math.cos(pitch);
 
       ctx.save();
       // Fixed anchor web splat at top of window
@@ -16323,50 +17549,21 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
         midY += perpY * flutter;
       }
 
-      // Outer silk glow
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.lineWidth = glowWidth;
-      ctx.beginPath();
-      ctx.moveTo(sa.x, sa.y);
-      ctx.quadraticCurveTo(midX, midY, feetX, feetY);
-      ctx.stroke();
-
-      // Inner white core
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = coreWidth;
-      ctx.beginPath();
-      ctx.moveTo(sa.x, sa.y);
-      ctx.quadraticCurveTo(midX, midY, feetX, feetY);
-      ctx.stroke();
+      // Single crisp tensile silk cord
+      drawSilkLine(sa.x, sa.y, midX, midY, feetX, feetY, coreWidth);
 
       ctx.restore();
     } else if (spidermanState.anchor && (spidermanState.mode === 'swing' || spidermanState.mode === 'aim')) {
       const ax = spidermanState.anchor.x, ay = spidermanState.anchor.y;
-      const {x:wx,y:wy} = webPoint(r,webGrip);
+      const {x:wx,y:wy} = webPoint(r, spideyGripPose(r).grip);
+      // While he aims the cord is still on its way out; it sticks as the swing begins.
+      const out = spidermanState.mode === 'aim' ? clamp(spidermanState.modeTimer / 0.2, 0, 1) : 1;
+      const ex = lerp(wx, ax, out), ey = lerp(wy, ay, out);
 
       ctx.save();
-      // Anchor web splat
-      drawWebSplat(ctx, ax, ay, 18);
-
-      // Catenary sag and harmonic high-speed flutter
-      const flutter = Math.sin(pet.t * 36) * 3.2 * (1 - spidermanState.swingT);
-      const midX = (wx + ax) * 0.5;
-      const midY = (wy + ay) * 0.5 + flutter;
-
-      // Web glow & core
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-      ctx.lineWidth = 3.6;
-      ctx.beginPath();
-      ctx.moveTo(wx, wy);
-      ctx.quadraticCurveTo(midX, midY, ax, ay);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(wx, wy);
-      ctx.quadraticCurveTo(midX, midY, ax, ay);
-      ctx.stroke();
+      if (out >= 1) drawWebSplat(ctx, ax, ay, 14);
+      const flutter = out < 1 ? 0 : Math.sin(pet.t * 36) * 2.2 * (1 - spidermanState.swingT);
+      drawSilkLine(wx, wy, (wx + ex) * 0.5, (wy + ey) * 0.5 + flutter, ex, ey, 1.5);
       ctx.restore();
     }
 
@@ -16374,27 +17571,16 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     if (isCarried && !asleep && !spidermanState.sleepAnchor) {
       ctx.save();
       const topY = Math.max(0, pet.y - 400);
-      drawWebSplat(ctx, pet.x, topY, 14);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.moveTo(pet.x, pet.y - r * 0.9);
-      ctx.lineTo(pet.x, topY);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(pet.x, pet.y - r * 0.9);
-      ctx.lineTo(pet.x, topY);
-      ctx.stroke();
+      drawWebSplat(ctx, pet.x, topY, 12);
+      drawSilkLine(pet.x, pet.y - r * 0.9, pet.x, (pet.y - r * 0.9 + topY) * 0.5, pet.x, topY, 1.4);
       ctx.restore();
     }
 
     stageBody({
       shadow: !isCarried && !asleep && !isSwinging,
-      bob: isCarried ? 0.02 : (pet.walking ? 0.07 : (asleep ? 0 : 0.035)),
-      bobRate: pet.walking ? 8.5 : (asleep ? 1.4 : 2.6),
-      sway: (isCarried || asleep || isSwinging) ? 0 : 0.02
+      bob: (isCarried || asleep || isSwinging) ? 0 : (pet.walking ? 0.06 : 0.025),
+      bobRate: pet.walking ? 8.5 : 2.6,
+      sway: (isCarried || asleep || isSwinging) ? 0 : 0.015
     }, (r, t) => {
       ctx.save();
 
@@ -16416,27 +17602,37 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
 
       drawWebRig(r,t,isSwinging,isCarried);
 
-      // Spider-Sense Ditko Lightning Halo Waves
+      // Spider-Sense Ditko Radiating Crown Arcs (clean non-crossing fanned rays!)
       const bugNear = (bugs && bugs.length > 0 && Math.hypot(bugs[0].x - pet.x, bugs[0].y - pet.y) < 420);
-      if (bugNear || pet.zapCharge > 0) {
+      if (!asleep && (bugNear || pet.zapCharge > 0)) {
         ctx.save();
-        const numArcs = 7;
-        for (let i = 0; i < numArcs; i++) {
-          const a = -Math.PI * 0.85 + (i / (numArcs - 1)) * Math.PI * 0.7;
-          const d1 = r * 1.35 + Math.sin(t * 18 + i * 2) * 5;
-          const d2 = r * 1.85 + Math.cos(t * 22 + i) * 6;
-          const midA = a + (i % 2 === 0 ? 0.08 : -0.08);
-
-          ctx.strokeStyle = (i % 2 === 0) ? '#ffe600' : '#e23636';
-          ctx.lineWidth = 2.2;
-          ctx.shadowColor = '#ffe600';
-          ctx.shadowBlur = 8;
+        const cx = r * 0.25, cy = -r * 1.54;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 16);
+        const specs = [
+          { a: -Math.PI * 0.90, col: '#ffd93b' },
+          { a: -Math.PI * 0.72, col: '#e23636' },
+          { a: -Math.PI * 0.55, col: '#ffd93b' },
+          { a: -Math.PI * 0.34, col: '#ffd93b' },
+          { a: -Math.PI * 0.18, col: '#e23636' },
+          { a: -Math.PI * 0.04, col: '#ffd93b' },
+        ];
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        specs.forEach((sp, i) => {
+          const r0 = r * (0.44 + 0.03 * pulse);
+          const r1 = r * (0.68 + 0.07 * pulse);
+          const rm = (r0 + r1) * 0.5;
+          const z = (i % 2 === 0 ? 1 : -1) * 0.07;
+          ctx.strokeStyle = sp.col;
+          ctx.lineWidth = Math.max(1.2, r * 0.034);
+          ctx.shadowColor = sp.col;
+          ctx.shadowBlur = 4;
           ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * d1, -r * 1.2 + Math.sin(a) * d1);
-          ctx.lineTo(Math.cos(midA) * ((d1 + d2) * 0.5), -r * 1.2 + Math.sin(midA) * ((d1 + d2) * 0.5));
-          ctx.lineTo(Math.cos(a) * d2, -r * 1.2 + Math.sin(a) * d2);
+          ctx.moveTo(cx + Math.cos(sp.a) * r0, cy + Math.sin(sp.a) * r0);
+          ctx.lineTo(cx + Math.cos(sp.a + z) * rm, cy + Math.sin(sp.a + z) * rm);
+          ctx.lineTo(cx + Math.cos(sp.a) * r1, cy + Math.sin(sp.a) * r1);
           ctx.stroke();
-        }
+        });
         ctx.restore();
       }
 
@@ -16448,49 +17644,88 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   function drawSpidermanWebAttack(r, k, isBoss, attackStyle) {
     ctx.save();
     const f = pet.facing || 1;
-    const {x:ox,y:oy} = webPoint(r,webShot);
+    const {x:ox, y:oy} = webPoint(r, spideyLiveShot || webShot);
     const targetX = pet.zapX !== undefined ? pet.zapX : (pet.x + f * 420);
     const targetY = pet.zapY !== undefined ? pet.zapY : (pet.y - r * 0.4);
+    const reachT = Math.min(1.0, k * 2.1);
+    const curX = lerp(ox, targetX, reachT);
+    const curY = lerp(oy, targetY, reachT);
+    const dx = curX - ox, dy = curY - oy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist, ny = dx / dist;
 
-    const curX = lerp(ox, targetX, Math.min(1.0, k * 2.2));
-    const curY = lerp(oy, targetY, Math.min(1.0, k * 2.2));
-
+    ctx.lineCap = 'round';
     if (isBoss) {
-      // Dual-anchor Slingshot Catapult Launch
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.lineWidth = Math.max(2.5, r * 0.08);
-      ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
-      ctx.shadowBlur = 6;
+      // Dual-anchor slingshot cables pulling tight from behind
+      const a1x = ox - f * r * 2.1, a1y = oy - r * 1.15;
+      const a2x = ox - f * r * 2.1, a2y = oy + r * 0.42;
+      ctx.strokeStyle = 'rgba(72, 96, 136, 0.42)';
+      ctx.lineWidth = Math.max(4.0, r * 0.11);
       ctx.beginPath();
-      ctx.moveTo(ox - f * r * 2.5, oy - r * 1.5);
-      ctx.lineTo(ox, oy);
-      ctx.moveTo(ox - f * r * 2.5, oy + r * 0.5);
-      ctx.lineTo(ox, oy);
+      ctx.moveTo(a1x, a1y); ctx.lineTo(ox, oy);
+      ctx.moveTo(a2x, a2y); ctx.lineTo(ox, oy);
       ctx.stroke();
-
-      // Forward supersonic impact beam
-      ctx.strokeStyle = '#e23636';
-      ctx.lineWidth = Math.max(3.5, r * 0.12 * k);
-      ctx.beginPath();
-      ctx.moveTo(ox, oy);
-      ctx.lineTo(curX, curY);
-      ctx.stroke();
-
-      drawWebSplat(ctx, targetX, targetY, r * 0.75 * (1 - k));
-    } else {
-      // Standard Thwip Web Stream firing forward
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(2.0, r * 0.06);
-      ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
-      ctx.shadowBlur = 4;
+      ctx.lineWidth = Math.max(2.0, r * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(a1x, a1y); ctx.lineTo(ox, oy);
+      ctx.moveTo(a2x, a2y); ctx.lineTo(ox, oy);
+      ctx.stroke();
+
+      // Supersonic crimson-and-white kinetic launch stream
+      ctx.strokeStyle = 'rgba(226, 54, 54, 0.85)';
+      ctx.lineWidth = Math.max(3.6, r * 0.14 * (0.4 + k * 0.6));
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(curX, curY);
+      ctx.stroke();
+      ctx.strokeStyle = '#fff5f5';
+      ctx.lineWidth = Math.max(1.6, r * 0.055 * (0.4 + k * 0.6));
       ctx.beginPath();
       ctx.moveTo(ox, oy);
       ctx.lineTo(curX, curY);
       ctx.stroke();
 
-      // Expanding Web Net Cocoon at target
-      const netRadius = r * 0.65 * (1 - k);
-      drawWebSplat(ctx, targetX, targetY, netRadius);
+      // Shockwave rings radiating around midpoint
+      for (const frac of [0.35, 0.68]) {
+        ctx.strokeStyle = `rgba(255,255,255,${0.65 * (1 - k)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(lerp(ox, curX, frac), lerp(oy, curY, frac), r * 0.16, r * 0.36, Math.atan2(dy, dx), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      drawWebSplat(ctx, targetX, targetY, r * 0.78 * (1 - k * 0.55));
+    } else {
+      // Wrist muzzle puff
+      const puff = Math.max(0, 1 - k * 2.5);
+      if (puff > 0.05) {
+        ctx.fillStyle = `rgba(255,255,255,${0.65 * puff})`;
+        ctx.beginPath();
+        ctx.arc(ox + f * 3, oy, r * (0.14 + 0.1 * (1 - puff)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Subtle slate shadow line so white silk stays crisp on light desktops
+      const segs = 14;
+      const drawHelix = (phase, amp, style, lw) => {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const env = Math.sin(u * Math.PI);
+          const off = Math.sin(u * Math.PI * 5 + phase - k * 14) * amp * env;
+          const px = ox + dx * u + nx * off;
+          const py = oy + dy * u + ny * off;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      };
+      drawHelix(0, r * 0.055, 'rgba(70, 94, 132, 0.38)', Math.max(3.2, r * 0.095));
+      drawHelix(0, r * 0.055, '#ffffff', Math.max(1.8, r * 0.052));
+      drawHelix(Math.PI, r * 0.048, 'rgba(235, 244, 255, 0.88)', Math.max(1.1, r * 0.032));
+
+      // Expanding web net cocoon at target
+      drawWebSplat(ctx, targetX, targetY, r * 0.66 * (0.35 + 0.65 * (1 - k * 0.55)));
     }
 
     ctx.restore();
@@ -18942,6 +20177,10 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     if (!SPECIES[speciesId]) return;
     const prevSpecies = state.species;
     state.species = speciesId;
+    if (speciesId === 'thor') {
+      pet.thorTime = undefined;
+      pet.thorPose = null;
+    }
     if (speciesId === 'ironman') {
       ironMotion.last = null;
       pet.ironmanPitch = pet.ironmanSpeed = 0;

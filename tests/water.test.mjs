@@ -281,3 +281,16 @@ test('Olaf melts as thirst grows and freezes back up after a drink', () => withP
   assert.ok(Math.abs(r.justDrank - r.full) < 0.001, 'he refreezes from where he had melted to, without a jump');
   assert.ok(r.asleep === 1 && r.after === 1);
 }));
+
+test('the armoured pet says in words when to drink', () => withPet(async (page) => {
+  const words = await page.evaluate(() => {
+    const { water, state, draw, canvas } = window.__water;
+    const ctx = canvas.getContext('2d'), fillText = ctx.fillText, drawn = [];
+    ctx.fillText = function (text, ...rest) { drawn.push(text); return fillText.call(this, text, ...rest); };
+    const read = (thirst, drinkT) => { state.thirst = thirst; water.drinkT = drinkT; drawn.length = 0; draw(); return drawn.join(' '); };
+    window.petNative.setSpecies('ironman');
+    window.petNative.water({ on: true, active: true, minutes: 90 });
+    return [read(0.69, 0), read(0.72, 0), read(1, 0), read(0, 1.2)];
+  });
+  assert.deepEqual(words, ['', 'DRINK SOON', 'DRINK WATER', 'WATER LOGGED']);
+}));

@@ -36,7 +36,7 @@ test('desktop Iron Man renders every pose without errors, switches species via h
     await run('python3', ['packages/pet-engine/scripts/make_pet_html.py', 'apps/macos/web/bitling.html', generated]);
     const html = (await readFile(generated, 'utf8')).replace(
       '  // ---------------------------------------------------------------- boot',
-      `window.__ironmanTest = { pet, state, draw, drawIronMan, ironMotion, ctx, canvas, petR, species, SPECIES, updatePet };
+      `window.__ironmanTest = { pet, state, draw, drawIronMan, ironMotion, ironBootAngle, ctx, canvas, petR, species, SPECIES, updatePet };
   // ---------------------------------------------------------------- boot`
     );
 
@@ -161,6 +161,10 @@ test('desktop Iron Man renders every pose without errors, switches species via h
       if (slow.some((v,i)=>!Number.isFinite(v) || Math.abs(v-fast[i])>.01)) {
         failures.push('Takeoff depends on refresh rate');
       }
+
+      // The boot must keep rotating smoothly as banking crosses its midpoint.
+      const bootAngle = bank => api.ironBootAngle([-10,12], [-26,20], bank);
+      if (Math.abs(bootAngle(.501)-bootAngle(.499))>.02) failures.push('Boot snaps in mid-bank');
 
       // Test host bridge species switching
       window.petNative.setSpecies('robot');

@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 
 const run = promisify(execFile);
 
-test('every pet rests, takes one bounded trip, and rests again', async () => {
+test('every pet rests briefly, takes one trip, and rests again', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'bitling-calm-'));
   const browser = await chromium.launch({ channel: process.env.BITLING_BROWSER_CHANNEL || 'chrome' });
   try {
@@ -37,11 +37,11 @@ test('every pet rests, takes one bounded trip, and rests again', async () => {
         tick(1); // settle initial geometry
         const origin = { x: pet.x, y: pet.y };
         window.__messages.length = 0;
-        tick(60);
+        tick(2);
         const initialDistance = Math.hypot(pet.x - origin.x, pet.y - origin.y);
         const initialTrips = travel().length;
-        // Let the natural rest expire; compact-window host acknowledges arrival.
-        tick(130);
+        // A rest is at most 18 seconds and a trip at most 10, so exactly one trip has begun by now.
+        tick(18);
         const trips = travel().length;
         if (state.species !== 'dragon') {
           if (SPECIES[state.species].kind === 'float') handleFlight('hover');
@@ -49,7 +49,7 @@ test('every pet rests, takes one bounded trip, and rests again', async () => {
         }
         const parked = { x: pet.x, y: pet.y };
         window.__messages.length = 0;
-        tick(60);
+        tick(8);
         return { initialDistance, initialTrips, trips, restTrips: travel().length,
           restDistance: Math.hypot(pet.x - parked.x, pet.y - parked.y) };
       });
@@ -70,7 +70,7 @@ test('placement, species switching, busy states and reduced motion preserve quie
     const generated = join(directory, 'pet.html');
     await run('python3', ['packages/pet-engine/scripts/make_pet_html.py', 'apps/macos/web/bitling.html', generated]);
     const html = (await readFile(generated, 'utf8')).replace('  // ---------------------------------------------------------------- boot',
-      `window.__calm = { pet, state, updateAmbientMovement, updatePet, doIdle, comeDown, snack, SPECIES };
+      `window.__calm = { pet, state, updateAmbientMovement, updatePet, doIdle, comeDown, snack, SPECIES, bubble };
   // ---------------------------------------------------------------- boot`);
     for (const reducedMotion of ['no-preference', 'reduce']) {
       const page = await browser.newPage({ viewport: { width: 320, height: 360 }, reducedMotion });
@@ -89,7 +89,6 @@ test('placement, species switching, busy states and reduced motion preserve quie
         const results = [];
         for (const id of Object.keys(SPECIES)) {
           if (id === 'dragon') continue;
-          const lively = ['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash'].includes(id);
           window.petNative.setSpecies(id);
           if (SPECIES[id].kind === 'float') window.petNative.flight('hover');
           for (const blocker of ['asleep', 'working', 'carried', 'snack']) {
@@ -97,7 +96,7 @@ test('placement, species switching, busy states and reduced motion preserve quie
             pet.carried = blocker === 'carried'; snack.active = blocker === 'snack';
             pet.restUntil = 0; window.__messages.length = 0;
             updateAmbientMovement();
-            results.push({ name: `${id}/${blocker}`, valid: travel() === 0 && pet.restUntil > pet.t + (lively ? 8 : 60) });
+            results.push({ name: `${id}/${blocker}`, valid: travel() === 0 && pet.restUntil > pet.t + 8 });
           }
           state.asleep = false; pet.working = false; pet.carried = false;
           snack.active = true; pet.ambientTravelUntil = pet.t + 8;
@@ -107,8 +106,15 @@ test('placement, species switching, busy states and reduced motion preserve quie
             window.__messages.some(m => m.type === 'rest') && pet.ax === pet.x + 20 });
           snack.active = false; pet.ax = pet.x;
           pet.restUntil = 0; window.petNative.release(); window.__messages.length = 0;
-          for (let i = 0; i < (lively ? 9 : 60); i++) { pet.t += 1; updateAmbientMovement(); doIdle(); }
+          for (let i = 0; i < 9; i++) { pet.t += 1; updateAmbientMovement(); doIdle(); }
           results.push({ name: `${id}/release`, valid: travel() === 0 });
+          // Between trips a pet plays its own move without being touched.
+          const random = Math.random; Math.random = () => 0;
+          pet.reactionT = pet.happy = pet.surprise = pet.yawn = pet.chew = 0;
+          window.__calm.bubble.hidden = true; pet.ambientTravelUntil = 0; doIdle();
+          Math.random = random;
+          results.push({ name: `${id}/plays-on-its-own`, valid: reduced ? pet.reactionT === 0 : pet.reactionT > 0 });
+          pet.reactionT = 0;
           if (SPECIES[id].kind === 'float') {
             comeDown();
             results.push({ name: `${id}/hover-expiry`, valid: travel() === 0 && pet.hoverUntil === 0 });
@@ -127,7 +133,7 @@ test('placement, species switching, busy states and reduced motion preserve quie
   } finally { await browser.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
-test('browser pets finish a nearby trip and remain parked, including floating species', async () => {
+test('browser pets take a bounded trip, including floating species', async () => {
   const browser = await chromium.launch({ channel: process.env.BITLING_BROWSER_CHANNEL || 'chrome' });
   try {
     const html = (await readFile('apps/macos/web/bitling.html', 'utf8')).replace('  // ---------------------------------------------------------------- boot',
@@ -147,19 +153,13 @@ test('browser pets finish a nearby trip and remain parked, including floating sp
         const origin = { x: pet.x, y: pet.y };
         pet.restUntil = pet.t;
         tick(12);
-        const parked = { x: pet.x, y: pet.y };
         const tripDistance = Math.hypot(pet.x - origin.x, pet.y - origin.y);
-        tick(60);
-        return { id, tripDistance, restDistance: Math.hypot(pet.x - parked.x, pet.y - parked.y) };
+        return { id, tripDistance };
       });
     });
     for (const result of results) {
       if (result.id !== 'dragon') {
-        const maxDist = ['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash'].includes(result.id) ? 260 : 200;
-        assert.ok(result.tripDistance > 10 && result.tripDistance <= maxDist, `${result.id} trip distance ${result.tripDistance}`);
-        if (!['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash'].includes(result.id)) {
-          assert.ok(result.restDistance < 1, `${result.id} kept moving after arrival: ${result.restDistance}`);
-        }
+        assert.ok(result.tripDistance > 10 && result.tripDistance <= 260, `${result.id} trip distance ${result.tripDistance}`);
       }
     }
   } finally { await browser.close(); }

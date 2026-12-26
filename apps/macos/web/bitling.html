@@ -4461,7 +4461,7 @@
     idleGesture.idleT = rand(1.8, 3.4);
     petGaze.x = petGaze.y = petGaze.t = 0;
     resetOriginalAct();
-    if (LIVELY_PETS.has(state.species)) restAmbient(true);
+    restAmbient(true);
   }
 
   function updateIdleGesture(dt) {
@@ -6744,7 +6744,7 @@
 
   // ---------------------------------------------------------------- actions
   // Where the hand landed decides how good it feels: a favourite spot, or a stroke, plays bigger.
-  function startPetReaction(favourite) {
+  function startPetReaction(favourite, quiet) {
     const how = PETTING[state.species] || PETTING.robot;
     pet.reaction = how.name;
     pet.reactionT = PET_REACT_T;
@@ -6752,7 +6752,7 @@
     pet.happy = 1.1;
     Object.assign(pet, how.kick);
     if (how.name === 'warm-hug') olafState.hugT = Math.max(olafState.hugT, 1.4);
-    if (how.tone) audio.tone(...how.tone, favourite ? 0.07 : 0.045);
+    if (how.tone && !quiet) audio.tone(...how.tone, favourite ? 0.07 : 0.045);
   }
   function onFavouriteSpot() {
     if (!pet.pressing) return false;            // a pat from the keyboard or the menu has no spot
@@ -9386,8 +9386,8 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   }
 
   // Ambient movement is one short trip followed by a full, uninterrupted rest.
-  // The six lively originals roam further and more often (2D flight for floaters,
-  // wider dock walks for walkers), matching Olaf's playful desktop presence.
+  // Every pet roams: a floater flies anywhere on the screen, a walker takes a long walk along
+  // the dock. Six of them also have stunts of their own, listed below.
   const LIVELY_PETS = new Set(['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash']);
   const ORIGINAL_ACTIONS = {
     tarn: ['ring', 'sway'],
@@ -9440,8 +9440,8 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   }
 
   function ambientRestSeconds(initial = false) {
-    if (LIVELY_PETS.has(state.species)) return initial ? rand(3, 6) : rand(10, 18);
-    return state.species === 'kaiju' ? 180 : state.species === 'dragon' ? 150 : 120;
+    if (state.species === 'dragon') return 150;
+    return initial ? rand(3, 6) : rand(10, 18);
   }
   function restAmbient(initial = false) {
     pet.restUntil = pet.t + ambientRestSeconds(initial);
@@ -9490,41 +9490,24 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       return;
     }
     if (pet.t < pet.restUntil) return;
-    const lively = LIVELY_PETS.has(state.species);
-    pet.ambientTravelUntil = pet.t + (lively ? 10 : 8);
-    if (state.species === 'dragon') {
-      shenron.targetX = nearbyTarget(180);
-      shenron.targetY = pet.y;
-    } else if (DESKTOP) {
-      if (lively && floats()) {
-        native({ type: 'fly', x: rand(0.08, 0.92), y: rand(0.18, 0.68) });
-      } else if (lively) {
-        native({ type: 'walk', dir: Math.random() < 0.5 ? -1 : 1, dist: Math.round(rand(140, 320)) });
-      } else {
-        native({ type: floats() ? 'roam' : 'walk', dir: pet.facing || 1 });
-      }
+    pet.ambientTravelUntil = pet.t + 10;
+    const margin = petHalfWidth(), right = Math.max(margin, W - margin);
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    const along = (lo, hi) => {
+      let x = pet.x + dir * rand(lo, hi);
+      if (x < margin || x > right) x = pet.x - dir * rand(lo, hi);
+      return clamp(x, margin, right);
+    };
+    if (DESKTOP) {
+      if (floats()) native({ type: 'fly', x: rand(0.08, 0.92), y: rand(0.18, 0.68) });
+      else native({ type: 'walk', dir, dist: Math.round(rand(140, 320)) });
     } else if (floats()) {
       pet.mode = 'fly'; pet.grounded = false; pet.hoverUntil = 0;
-      if (lively) {
-        const margin = petHalfWidth(), right = Math.max(margin, W - margin);
-        const minY = Math.min(groundY - 40, Math.max(90, petR() * 2.8));
-        const maxY = Math.max(minY, groundY - 40);
-        const dir = Math.random() < 0.5 ? -1 : 1;
-        let fx = pet.x + dir * rand(90, 200);
-        if (fx < margin || fx > right) fx = pet.x - dir * rand(90, 200);
-        pet.fx = clamp(fx, margin, right);
-        pet.fy = clamp(pet.y + rand(-80, 80), minY, maxY);
-      } else {
-        pet.fx = nearbyTarget(96 * scale); pet.fy = pet.y;
-      }
-    } else if (lively) {
-      const margin = petHalfWidth(), right = Math.max(margin, W - margin);
-      const dir = Math.random() < 0.5 ? -1 : 1;
-      let ax = pet.x + dir * rand(110, 200);
-      if (ax < margin || ax > right) ax = pet.x - dir * rand(110, 200);
-      pet.ax = clamp(ax, margin, right);
+      const minY = Math.min(groundY - 40, Math.max(90, petR() * 2.8));
+      pet.fx = along(90, 200);
+      pet.fy = clamp(pet.y + rand(-80, 80), minY, Math.max(minY, groundY - 40));
     } else {
-      pet.ax = nearbyTarget(96 * scale);
+      pet.ax = along(110, 200);
     }
   }
 
@@ -9534,8 +9517,17 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       if (typeof triggerSpideySwing === 'function') triggerSpideySwing();
       return;
     }
-    // Small expressions preserve personality without relocating or demanding attention.
-    if (pet.t % 3 < 1) pet.stretchT = 1.6;
+    // Between trips it amuses itself: its own signature move (the one petting sets off, without
+    // the sound), a stretch, or a look around.
+    // A stunt moves the body, so it waits for the speech bubble and for any other expression.
+    const pick = Math.random();
+    const free = bubble.hidden && pet.reactionT <= 0 && pet.happy <= 0 && pet.surprise <= 0 && pet.yawn <= 0 && pet.chew <= 0;
+    if (pick < 0.4 && free) startPetReaction(false, true);
+    else if (pick < 0.52) pet.stretchT = 1.6;
+    else if (pick < 0.64) pet.happy = 1.1;
+    else if (pick < 0.76) pet.surprise = 1.2;
+    else if (pick < 0.86) pet.yawn = 1.2;
+    else if (pick < 0.93) pet.glance = 1.2;
     else { pet.wander.x = (pet.facing || 1) * 0.25; pet.wander.y = 0; }
   }
 
@@ -9821,7 +9813,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     if (state.species === 'goku' && state.hatched) updateGokuSimulation(dt);
 
     pet.idleAt -= dt;
-    if (pet.idleAt <= 0) { doIdle(); pet.idleAt = rand(25, 40); }
+    if (pet.idleAt <= 0) { doIdle(); pet.idleAt = rand(8, 14); }
 
     if (state.asleep) {
       zTimer -= dt;

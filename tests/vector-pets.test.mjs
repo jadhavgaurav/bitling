@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { chromium } from 'playwright';
 
-const ids = ['ironman', 'ronaldo', 'naruto', 'thor', 'spiderman', 'dragon'];
+const ids = ['ironman', 'ronaldo', 'naruto', 'thor', 'spiderman'];
 
 test('six procedural pets paint shaded poses without drawing bitmaps', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bitling-vector-'));

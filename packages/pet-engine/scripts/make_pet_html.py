@@ -10,6 +10,7 @@ silently producing a broken pet.
 """
 from __future__ import annotations
 
+import base64
 import sys
 from pathlib import Path
 
@@ -30,6 +31,10 @@ def three_block() -> str:
 
 def build(source: Path, target: Path) -> None:
     s = source.read_text(encoding="utf-8")
+    asset_root = Path(__file__).resolve().parent.parent.parent.parent / "apps/macos/web/assets"
+    for filename in ("shenron.png", "shenron-head.png", "shenron-body.png", "shenron-limb.png"):
+        sprite = "data:image/png;base64," + base64.b64encode((asset_root / filename).read_bytes()).decode("ascii")
+        s = s.replace(f"assets/{filename}", sprite)
 
     # --- state: prefer the host-injected snapshot, mirror saves to the host
     s = patch(

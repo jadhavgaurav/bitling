@@ -6188,16 +6188,37 @@
   const eggR = () => 46 * scale;
 
   // ---------------------------------------------------------------- Shenron
+  // A long procedural spine gives the head, body and tail separate timing. The detailed
+  // head is an isolated asset; body geometry remains free to bend instead of sliding as one image.
+  const shenronHead = new Image();
+  shenronHead.src = 'assets/shenron-head.png';
+  const shenronBody = new Image();
+  shenronBody.src = 'assets/shenron-body.png';
+  const shenronLimb = new Image();
+  shenronLimb.src = 'assets/shenron-limb.png';
   // nextTurn starts positive (not 0): resetShenronSpine() fabricates its initial trail as a
   // straight line running backward along `heading`, and if the wander logic picked a fresh
   // random target on the very first frame, the real movement would immediately diverge from
   // that fabricated direction, folding the spine back on itself right behind the head before
   // any genuine trail history exists. Holding the seeded heading for a few seconds gives the
   // arc-length trail time to catch up with real, consistent motion first.
-  const shenron = { ready: true, size: 1, time: 0, targetX: 0, targetY: 0, nextTurn: 6,
-    heading: -0.12, turn: 0, depth: 1, depthTarget: 1, points: [], trail: [],
+  const shenron = { ready: false, size: 1, time: 0, targetX: 0, targetY: 0, nextTurn: 6,
+    heading: -0.12, turn: 0, depth: 1, depthTarget: 1, points: [], trail: [], failed: false,
     growthScale: 1, growthLength: 1, headNormal: { x: 0, y: 1 } };
   const SHENRON_POINT_COUNT = 80;
+  function shenronAssetReady() {
+    shenron.ready = shenronHead.complete && shenronHead.naturalWidth > 0
+      && shenronBody.complete && shenronBody.naturalWidth > 0
+      && shenronLimb.complete && shenronLimb.naturalWidth > 0;
+  }
+  for (const asset of [shenronHead, shenronBody, shenronLimb]) {
+    asset.addEventListener('load', shenronAssetReady);
+    asset.addEventListener('error', () => {
+      shenron.failed = true;
+      console.error('Shenron art could not be loaded. Rebuild the pet resources.');
+    });
+  }
+
   function shenronSettings() { return state.shenronSettings; }
   function shenronRadius() {
     const balls = clamp(state.dragonBalls ?? 7, 0, 7);
@@ -6414,6 +6435,24 @@
     clampShenron();
   }
 
+  function drawTexturedTriangle(img, x0, y0, x1, y1, x2, y2, u0, v0, u1, v1, u2, v2) {
+    const det = u0 * (v1 - v2) - v0 * (u1 - u2) + (u1 * v2 - u2 * v1);
+    if (Math.abs(det) < 1e-5) return;
+    const a = (x0 * (v1 - v2) - v0 * (x1 - x2) + (x1 * v2 - x2 * v1)) / det;
+    const b = (y0 * (v1 - v2) - v0 * (y1 - y2) + (y1 * v2 - y2 * v1)) / det;
+    const c = (u0 * (x1 - x2) - x0 * (u1 - u2) + (u1 * x2 - u2 * x1)) / det;
+    const d = (u0 * (y1 - y2) - y0 * (u1 - u2) + (u1 * y2 - u2 * y1)) / det;
+    const e = (x0 * (u1 * v2 - u2 * v1) - u0 * (x1 * v2 - x2 * v1) + v0 * (x1 * u2 - x2 * u1)) / det;
+    const f = (y0 * (u1 * v2 - u2 * v1) - u0 * (y1 * v2 - y2 * v1) + v0 * (y1 * u2 - y2 * u1)) / det;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.closePath();
+    ctx.clip();
+    ctx.transform(a, b, c, d, e, f);
+    ctx.drawImage(img, 0, 0);
+    ctx.restore();
+  }
+
   function getShenronMeshGeometry() {
     const count = shenron.points.length;
     const radius = shenronRadius();
@@ -6479,27 +6518,33 @@
 
   function drawShenronPaintedBody(mesh) {
     const { T, B, count } = mesh;
-    for (let i=count-1;i>0;i--) {
-      const at=(j,k)=>[T[j].x+(B[j].x-T[j].x)*k,T[j].y+(B[j].y-T[j].y)*k];
-      const band=(points,color,edge)=>{
-        ctx.beginPath();
-        for(const [x,y] of points) ctx.lineTo(x,y);
-        ctx.closePath();
-        ctx.fillStyle=color; ctx.fill();
-        ctx.lineWidth=1; ctx.strokeStyle=edge; ctx.stroke();
-      };
-      const scales=satin(T[i].x,T[i].y,B[i].x-T[i].x,B[i].y-T[i].y,'#5ece48','#1d8238','#042416');
-      band([at(i,0),at(i-1,0),at(i-1,1),at(i,1)],scales,'#183e2844');
-      for(let n=0;n<3;n++){
-        const f=.08+n*.18;
-        ctx.beginPath();
-        ctx.moveTo(...at(i,f));
-        ctx.quadraticCurveTo(...at(i,f+.2),...at(i-1,f+.04));
-        ctx.strokeStyle='#132e1e88';
-        ctx.stroke();
-      }
-      band([at(i,.64),at(i-1,.64),at(i-1,1),at(i,1)],satin(...at(i,.64),(B[i].x-T[i].x)*.36,(B[i].y-T[i].y)*.36,'#ad6532','#ffe986','#9e5823'),'#895029');
-      if(i%2) band([at(i,0),at(i,-.32),at(i-1,0)],'#2b7331','#0a361d');
+    const texW = shenronBody.naturalWidth || 800;
+    const texH = shenronBody.naturalHeight || 120;
+    const vTop = texH * 0.207;
+    const vBot = texH * 0.785;
+    const uSpan = Math.max(1, texW - 60);
+    const uHead = texW - 30;
+
+    for (let i = 0; i < count - 1; i++) {
+      const u0 = uHead - (i / (count - 1)) * uSpan;
+      const u1 = uHead - ((i + 1) / (count - 1)) * uSpan;
+
+      const p0 = T[i], p1 = T[i + 1], p2 = B[i + 1], p3 = B[i];
+
+      // Local quad base underlay to guarantee zero hairline seams
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+      ctx.fillStyle = '#0f3818';
+      ctx.fill();
+
+      drawTexturedTriangle(shenronBody,
+        p0.x, p0.y, p1.x, p1.y, p3.x, p3.y,
+        u0, vTop, u1, vTop, u0, vBot);
+
+      drawTexturedTriangle(shenronBody,
+        p1.x, p1.y, p2.x, p2.y, p3.x, p3.y,
+        u1, vTop, u1, vBot, u0, vBot);
     }
   }
 
@@ -6514,17 +6559,34 @@
     const attachX = point.x + normal.x * radius * sideOffset;
     const attachY = point.y + normal.y * radius * sideOffset;
 
-    const size=radius*(isNear?.052:.041);
-    const turn=Math.atan2(tangent.y,tangent.x);
-    const sign=tangent.x*normal.y-tangent.y*normal.x<0?-1:1;
-    localArt(attachX,attachY,turn,isFront?size:-size,sign*size,()=>{
-      const wave=6*Math.sin(shenron.time*3+index), green=isNear?'#31914b':'#16532a';
-      bentLimb([0,0],[-15,20],[10,32+wave],8,6,green,green);
-      for(let i=-1;i<=1;i++){
-        joint([10,32+wave],[22,32+wave+i*9],4,3,green);
-        joint([22,32+wave+i*9],[29,37+wave+i*9],3,.5,'#ffedbb');
-      }
-    });
+    const spriteW = shenronLimb.naturalWidth || 1225;
+    const spriteH = shenronLimb.naturalHeight || 1284;
+    const scaleFactor = isNear ? 1.0 : 0.82;
+    const width = radius * 2.80 * scaleFactor;
+    const height = width * (spriteH / spriteW);
+    const shoulderX = width * 0.158;
+    const shoulderY = height * 0.092;
+
+    const phase = (isFront ? 0 : 2.4) + (isNear ? 1.1 : 0);
+    const sway = Math.sin(shenron.time * 2.2 + phase) * 0.08;
+
+    // Symmetrical arm aim: limbs always hang downwards with gravity, reaching forward or backward
+    const limbFlip = tangent.x < 0 ? -1 : 1;
+    const aimFwd = isFront ? 0.42 : -0.38;
+    const localAimX = Math.abs(tangent.x) * aimFwd;
+    const localAimY = 0.88;
+    const aimAngle = Math.atan2(localAimY, localAimX);
+
+    // Natural arm angle in shenron-limb.png from shoulder to claws is ~0.88 rad
+    const rot = aimAngle - 0.88 + sway;
+
+    ctx.save();
+    ctx.translate(attachX, attachY);
+    ctx.scale(limbFlip, 1);
+    ctx.rotate(rot);
+    if (!isNear) ctx.globalAlpha *= 0.82;
+    ctx.drawImage(shenronLimb, -shoulderX, -shoulderY, width, height);
+    ctx.restore();
   }
 
   function drawShenronLimbsBack(mesh) {
@@ -6541,14 +6603,14 @@
     if (!shenron.ready) return;
     updateShenronSpine();
     const mesh = getShenronMeshGeometry();
-    const radius = shenronRadius(), settings = shenronSettings();
+    const radius = shenronRadius(), settings = shenronSettings(), pose = shenronPose();
     ctx.save(); ctx.globalAlpha *= settings.opacity;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
     // 1. Far limbs behind body
     drawShenronLimbsBack(mesh);
 
-    // 2. Dorsal scales and ribbed belly
+    // 2. Seamless textured quad-mesh with local underlay
     drawShenronPaintedBody(mesh);
 
     // 3. Near limbs in front of body
@@ -6560,8 +6622,16 @@
     ctx.translate(headPose.x, headPose.y + headPose.bob);
     ctx.rotate(headPose.rotation);
     ctx.scale(headPose.flip, 1);
-    drawSerpentHead(radius);
+    ctx.drawImage(shenronHead, -pose.width * 0.5, -pose.height * 0.64, pose.width, pose.height);
     ctx.restore();
+
+    if ((state.asleep || pet.blink > 0.05) && !state.asleep) {
+      ctx.strokeStyle = '#214819'; ctx.lineWidth = Math.max(2, radius * 0.13);
+      const leftA = shenronHeadPoint(-radius * 0.7, -radius * 0.42), leftB = shenronHeadPoint(-radius * 0.1, -radius * 0.3);
+      const rightA = shenronHeadPoint(radius * 0.1, -radius * 0.3), rightB = shenronHeadPoint(radius * 0.7, -radius * 0.42);
+      ctx.beginPath(); ctx.moveTo(leftA.x, leftA.y); ctx.lineTo(leftB.x, leftB.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(rightA.x, rightA.y); ctx.lineTo(rightB.x, rightB.y); ctx.stroke();
+    }
     if (pet.zapCharge > 0 && !state.asleep) {
       const mouth = shenronMouth(), glowRadius = radius * 0.8;
       const glow = ctx.createRadialGradient(mouth.x, mouth.y, 0, mouth.x, mouth.y, glowRadius);

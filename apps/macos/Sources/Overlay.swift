@@ -164,7 +164,32 @@ final class OverlayView: NSView {
         ctx.fillEllipse(in: CGRect(x: s.at.x - r, y: s.at.y - r * 0.32, width: r * 2, height: r * 0.64))
     }
 
+    private func drawStaffJab(_ ctx: CGContext, _ b: Beam) {
+        let progress = 1 - max(0, min(1, b.life / 0.2))
+        let reach = progress < 0.7 ? sin(progress * .pi / 1.4) : (1 - progress) / 0.3
+        let tip = CGPoint(x: b.from.x + (b.to.x - b.from.x) * reach,
+                          y: b.from.y + (b.to.y - b.from.y) * reach)
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.setLineCap(.round)
+        let ink = CGColor(red: 0.13, green: 0.08, blue: 0.09, alpha: 1)
+        let iron = CGColor(red: 0.2, green: 0.22, blue: 0.26, alpha: 1)
+        for (color, width) in [(ink, CGFloat(9)), (iron, CGFloat(5))] {
+            ctx.setStrokeColor(color)
+            ctx.setLineWidth(width)
+            ctx.move(to: b.from)
+            ctx.addLine(to: tip)
+            ctx.strokePath()
+        }
+        ctx.setFillColor(CGColor(red: 0.95, green: 0.76, blue: 0.31, alpha: 1))
+        ctx.setStrokeColor(ink)
+        ctx.setLineWidth(2)
+        ctx.addEllipse(in: CGRect(x: tip.x - 5, y: tip.y - 5, width: 10, height: 10))
+        ctx.drawPath(using: .fillStroke)
+    }
+
     private func drawBeam(_ ctx: CGContext, _ b: Beam) {
+        if b.style == "staffjab" { drawStaffJab(ctx, b); return }
         if b.style == "thunderbolt" { drawThunderbolt(ctx, b); return }
         if b.style == "electroball" { drawElectroBall(ctx, b); return }
         if b.style == "kamehameha" { drawKamehameha(ctx, b); return }

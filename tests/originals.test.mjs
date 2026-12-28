@@ -33,7 +33,8 @@ test('code-drawn companions cycle through distinct idle poses without sprites or
         Object.assign(pet, { x: 210, y: 350, t: 1, happy: 0, walking: false, wave: 0, surprise: 0 });
         bubble.hidden = true;
         const images = ctx.drawImage;
-        ctx.drawImage = () => { throw Error('Unexpected bitmap for ' + id); };
+        // A pet may copy its own WebGL render into the page; what stays banned is image files.
+        ctx.drawImage = function (source, ...rest) { if (!(source instanceof HTMLCanvasElement)) throw Error('Unexpected bitmap for ' + id); return images.call(this, source, ...rest); };
         const seen = [], frames = new Set();
         let last = null;
         for (let i = 0; i < 2400 && seen.length < 6; i++) {
@@ -62,7 +63,7 @@ test('code-drawn companions cycle through distinct idle poses without sprites or
   }
 });
 
-const SHOTS = { fizz: 'electroball', tock: 'gear', bramble: 'seedpod', cinder: 'ember', marrow: 'bubble', pip: 'dart', tarn: 'thunderring', koji: 'windpalm', rivet: 'hotbolt', skein: 'ribbon', moth: 'paperstar', dash: 'volley' };
+const SHOTS = { fizz: 'electroball', tock: 'gear', bramble: 'seedpod', cinder: 'ember', marrow: 'bubble', pip: 'dart', tarn: 'thunderring', koji: 'windpalm', rivet: 'hotbolt', skein: 'ribbon', moth: 'paperstar', dash: 'volley', kappa: 'bubble', wukong: 'staffjab', tanuki: 'seedpod', kitsune: 'ember', tengu: 'windpalm', kasa: 'ribbon' };
 
 test('each original pet is registered everywhere a pet has to be', async () => {
   const [page, panel, site, swift] = await Promise.all(['apps/macos/web/bitling.html', 'apps/macos/web/panel.html', 'apps/web/data/pets.ts', 'apps/macos/Sources/Overlay.swift'].map((f) => readFile(f, 'utf8')));
@@ -86,7 +87,7 @@ test('each original pet stays inside its window in every pose, aims its shot fro
     const generated = join(directory, 'pet.html');
     await run('python3', ['packages/pet-engine/scripts/make_pet_html.py', 'apps/macos/web/bitling.html', generated]);
     const html = (await readFile(generated, 'utf8')).replace('  // ---------------------------------------------------------------- boot',
-      `window.__o = { pet, state, update, draw, canvas, ctx, species, petR, petHalfWidth, eyePoints, bubble, line, particles };
+      `window.__o = { ORIGINAL_ACTIONS, ACT_SECONDS, originalAct, pet, state, update, draw, canvas, ctx, species, petR, petHalfWidth, eyePoints, bubble, line, particles };
   // ---------------------------------------------------------------- boot`);
     for (const [id, style] of Object.entries(SHOTS)) {
       const page = await browser.newPage({ viewport: { width: 420, height: 420 } });
@@ -106,7 +107,7 @@ test('each original pet stays inside its window in every pose, aims its shot fro
         o.particles.length = 0; // the sparks from growing up are not part of the body
         let images = 0;
         const drawImage = ctx.drawImage;
-        ctx.drawImage = function (...args) { images++; return drawImage.apply(this, args); };
+        ctx.drawImage = function (...args) { if (!(args[0] instanceof HTMLCanvasElement)) images++; return drawImage.apply(this, args); };
         const extent = () => {
           o.draw();
           const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -129,12 +130,40 @@ test('each original pet stays inside its window in every pose, aims its shot fro
             worst = Math.max(worst, pet.x - e.lo, e.hi - pet.x);
             if (p.zapCharge || p.zap) {
               const [m] = o.eyePoints();
+              if (state.species === 'kasa') {
+                // Sample the tongue before the lash is drawn. A target-dependent offset can
+                // still be inside the canopy while missing the tongue entirely.
+                const pixels = ctx.getImageData(Math.round(m.x * scale) - 2, Math.round(m.y * scale) - 2, 5, 5).data;
+                let touchesTongue = false;
+                for (let j = 0; j < pixels.length; j += 4) {
+                  if (pixels[j] > 210 && pixels[j + 1] < 155 && pixels[j + 2] > 115 && pixels[j + 3] > 200) touchesTongue = true;
+                }
+                if (!touchesTongue) throw new Error('Kasa lash misses the tongue at ' + pet.zapY + ' facing ' + facing);
+              }
               muzzles.push([m.x, m.y].every(Number.isFinite) && m.x > e.lo - 16 && m.x < e.hi + 16 && m.y > e.top - 16 && m.y < pet.y + 8 && (m.x - pet.x) * facing > 0);
             }
           }
           wide[name] = worst;
         }
         Object.assign(pet, { zap: 0, zapCharge: 0, happy: 0 }); state.thirst = 0;
+        if (state.species === 'wukong') {
+          const actions = o.ORIGINAL_ACTIONS.wukong;
+          for (const kind of ['twirl', 'grow', 'clones', 'laugh']) {
+            if (!actions.includes(kind)) throw new Error('Missing Wukong action ' + kind);
+            const dur = o.ACT_SECONDS[kind];
+            if (!(dur >= 1.5 && dur <= 2.5)) throw new RangeError('Invalid Wukong duration for ' + kind);
+            Object.assign(o.originalAct, { pet: 'wukong', kind, dur });
+            wide[kind] = 0;
+            for (const facing of [-1, 1]) for (let i = 1; i < 20; i++) {
+              pet.facing = facing;
+              o.originalAct.t = dur * i / 20;
+              const e = extent();
+              wide[kind] = Math.max(wide[kind], pet.x - e.lo, e.hi - pet.x);
+              if (pet.y - e.top > o.species().reach() * o.petR() + 2) throw new RangeError(kind + ' exceeds reach');
+            }
+          }
+          o.originalAct.kind = '';
+        }
         const began = performance.now();
         for (let i = 0; i < 200; i++) { pet.t += 0.03; o.draw(); }
         ctx.getImageData(0, 0, 1, 1);

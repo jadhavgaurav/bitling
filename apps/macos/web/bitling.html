@@ -2890,6 +2890,224 @@
   });
 
   defineSpecies({
+    id: 'kappa', name: 'Kappa', kind: 'ground',
+    blurb: 'A river imp with a shell on its back and a dish of water on its head. The dish runs dry when you forget to drink.',
+    accent: '#6fb86a',
+    radius: [40, 42, 48, 54],
+    reach: () => 2.36,   // measured on the 3D model
+    half: (r) => r * 1.5,
+    draw: () => drawKappa(),
+    attack: {
+      style: 'bubble', charge: 0.4, behind: false,
+      resolve: (isBoss) => ({ style: 'bubble', charge: isBoss ? 0.92 : 0.4 }),
+      origin: (r) => { const m = kappaPose(r).mouth; return [{ x: Math.round(m.x), y: Math.round(m.y) }]; },
+      draw: (r, k, isBoss) => drawPetShot(r, k, isBoss, () => drawKappaDrop(0, 0, 0.36), [KAPPA.water, KAPPA.shine, KAPPA.ink]),
+    },
+    voice: {
+      hello: ['the river says hi', 'mind the dish, please', 'Kappa, reporting from the pond'],
+      happy: ['full dish, full heart', 'not a drop spilled', 'good pond weather', 'cucumbers later?'],
+      hungry: ['one cucumber would do', 'my beak is idle', 'something crunchy, please'],
+      sleepy: ['back in the shell', 'lily pad on, lights off', 'the pond is quiet...'],
+      bored: ['counting ripples', 'practising my bow', 'is that a cucumber?'],
+      petted: ['careful! The dish!', 'gently, it sloshes', 'you may pat the shell'],
+      eat: ['crunchy', 'river-fresh', 'best cucumber yet'],
+      zapped: ['splash!', 'washed away', 'soaked it', 'rinsed'],
+      bossDown: ['the whole pond went at that one', 'big splash, small bug', 'washed clean off the screen'],
+      play: ['sumo? Sumo!', 'watch me not spill', 'catch the cucumber!'],
+      working: ['holding very still', 'steady head, steady work', 'not spilling a thing'],
+      done: ['smooth as still water', 'all rinsed off', 'done, and dry feet too'],
+      testFail: ['something leaked', 'a crack in the dish', 'that one sprang a leak'],
+      testPass: ['watertight', 'not a single leak'],
+      shipped: ['floated it downstream!', 'out with the current!', 'launched from the lily pad'],
+      held: ['the dish! The dish!', 'do not tip me!', 'level, please, level'],
+      landed: ['saved most of it', 'still some water left', 'feet on the bank'],
+      night: ['the frogs are singing', 'moon in my dish', 'late for a river imp'],
+    },
+  });
+
+  defineSpecies({
+    id: 'wukong', name: 'Wukong', kind: 'float',
+    blurb: 'The monkey king of the old legend, riding a cloud with a staff that grows and shrinks. Plucks a hair to make tiny copies of himself.',
+    accent: '#c8362e',
+    radius: [40, 42, 48, 54],
+    reach: () => 3.3,   // measured on the 3D model
+    half: (r) => r * 3.06,
+    draw: () => drawWukong(),
+    trail: null,
+    attack: {
+      style: 'staffjab', charge: 0.34, behind: false,
+      resolve: (isBoss) => ({ style: 'staffjab', charge: isBoss ? 0.86 : 0.34 }),
+      origin: (r) => { const m = wukongPose(r).tip; return [{ x: Math.round(m.x), y: Math.round(m.y) }]; },
+      draw: (r, k, isBoss) => drawPetLash(wukongPose(r).tip, r, k, isBoss, WUKONG.ink, WUKONG.staff, WUKONG.gold),
+    },
+    voice: {
+      hello: ['the king has arrived', 'nice desk, I will take it', 'seventy-two tricks, at your service'],
+      happy: ['today I am unbeatable', 'who wants to see a trick?', 'good cloud, fast cloud', 'peaches after this?'],
+      hungry: ['a peach, a peach, my staff for a peach', 'kings do not skip lunch', 'my tail is drooping'],
+      sleepy: ['staff goes behind the ear', 'even kings nap', 'cloud, hold still...'],
+      bored: ['I could lift this whole screen', 'counting my hairs', 'shall I make more of me?'],
+      petted: ['yes, right behind the ear', 'the king permits it', 'hee hee, again'],
+      eat: ['sweet as a peach', 'fit for a king', 'gone in one bite'],
+      zapped: ['bonk!', 'one poke', 'too slow for me', 'staff says no'],
+      bossDown: ['big bug, bigger staff', 'that one needed the long reach', 'the mountain is mine again'],
+      play: ['catch me on the cloud!', 'pick the real one!', 'watch the staff grow!'],
+      working: ['the king is busy', 'one trick at a time', 'holding the heavens up'],
+      done: ['easy as a somersault', 'finished before the cloud moved', 'done, and with style'],
+      testFail: ['a trick went wrong', 'that was the wrong monkey', 'even I miss a branch'],
+      testPass: ['all seventy-two passed', 'flawless, naturally'],
+      shipped: ['one somersault and it is there!', 'sent on the fastest cloud!', 'off it goes, over the mountains'],
+      held: ['put the king down!', 'hey! My cloud!', 'this is beneath me'],
+      landed: ['back on my cloud', 'a soft landing, of course', 'never left, really'],
+      night: ['the moon looks like a peach', 'stars are good company', 'late, even for mischief'],
+    },
+  });
+
+  defineSpecies({
+    id: 'tanuki', name: 'Tanuki', kind: 'ground',
+    blurb: 'A round raccoon dog with a leaf on its head. Poofs into a teapot, a statue or a mouse pointer, and always forgets to hide its tail.',
+    accent: '#a9744a',
+    radius: [40, 42, 48, 54],
+    reach: () => 2.26,
+    half: (r) => r * 1.5,
+    draw: () => drawTanuki(),
+    attack: {
+      style: 'seedpod', charge: 0.38, behind: false,
+      resolve: (isBoss) => ({ style: 'seedpod', charge: isBoss ? 0.9 : 0.38 }),
+      origin: (r) => { const m = tanukiPose(r).mouth; return [{ x: Math.round(m.x), y: Math.round(m.y) }]; },
+      draw: (r, k, isBoss) => drawPetShot(r, k, isBoss, (go) => { ctx.rotate(go * 14); ctx.translate(-0.28, 0); drawTanukiLeaf(); }, [TANUKI.leaf, TANUKI.leafShade, TANUKI.ink]),
+    },
+    voice: {
+      hello: ['nothing suspicious here', 'just an ordinary teapot. I mean, hello', 'pon! Good to see you'],
+      happy: ['pon poko pon!', 'my belly is in tune', 'best disguise yet', 'did you see my tail? No? Good'],
+      hungry: ['the drum sounds hollow', 'a rice ball would fit right here', 'feed the belly, hear the drum'],
+      sleepy: ['turning into a pillow', 'one last yawn, then leaf off', 'zzz... not a teapot...'],
+      bored: ['guess what I am now', 'practising my statue face', 'is my tail showing?'],
+      petted: ['hee! That is the drum', 'softer than a teapot, right?', 'pon!'],
+      eat: ['belly approved', 'round and happy', 'one more?'],
+      zapped: ['leaf it alone!', 'sliced', 'swept off', 'a clean cut'],
+      bossDown: ['who knew a leaf could do that', 'big bug, sharp leaf', 'pon! And it is gone'],
+      play: ['which one is the real pointer?', 'drum along!', 'find the tail!'],
+      working: ['being a very busy teapot', 'holding the disguise', 'leaf on, focus on'],
+      done: ['poof, finished', 'changed it just like that', 'ta-da!'],
+      testFail: ['the disguise slipped', 'my tail was showing', 'wrong shape, try again'],
+      testPass: ['nobody saw a thing', 'a perfect disguise'],
+      shipped: ['poof! It is gone out the door', 'sent, tail and all', 'delivered in disguise'],
+      held: ['put the teapot down!', 'I am a statue, you cannot lift me', 'my leaf!'],
+      landed: ['belly first, as planned', 'bounced', 'leaf still on'],
+      night: ['the moon is a good drum', 'fox hours', 'night is for mischief'],
+    },
+  });
+
+  defineSpecies({
+    id: 'kitsune', name: 'Kitsune', kind: 'ground',
+    blurb: 'A white shrine fox with nine tails. One tail lights with foxfire for every hour of the day you spend together.',
+    accent: '#d2423c',
+    radius: [40, 42, 48, 54],
+    reach: () => 2.35 + kitsuneLift(),
+    half: (r) => r * 1.95,
+    draw: () => drawKitsune(),
+    attack: {
+      style: 'ember', charge: 0.36, behind: false,
+      resolve: (isBoss) => ({ style: 'ember', charge: isBoss ? 0.9 : 0.36 }),
+      origin: (r) => { const m = kitsunePose(r).mouth; return [{ x: Math.round(m.x), y: Math.round(m.y) }]; },
+      draw: (r, k, isBoss) => drawPetShot(r, k, isBoss, () => { ctx.rotate(Math.PI / 2); drawKitsuneFlame(0, 0, 0.5, performance.now() / 1000, 0); }, [KITSUNE.fire, KITSUNE.fireCore, KITSUNE.ink]),
+    },
+    voice: {
+      hello: ['the shrine is open', 'count my tails, I dare you', 'you came back. Good'],
+      happy: ['every tail is wagging', 'the bell rings by itself today', 'a lucky hour', 'foxfire burns bright'],
+      hungry: ['fried tofu, please', 'an offering would be welcome', 'even spirits eat'],
+      sleepy: ['nine tails make a warm bed', 'the lanterns are dimming', 'curling up now'],
+      bored: ['another hour, another tail', 'I could play a small trick', 'watch the flames instead'],
+      petted: ['mind the tails', 'that ear, yes', 'you may continue'],
+      eat: ['a fine offering', 'blessings on this snack', 'accepted'],
+      zapped: ['foxfire!', 'burned away', 'a small curse lifted', 'gone in blue flame'],
+      bossDown: ['that took all nine tails', 'the shrine is clean again', 'big bug, bright fire'],
+      play: ['catch a wisp!', 'which tail is lit?', 'pounce!'],
+      working: ['guarding the gate', 'keeping the flames steady', 'quiet now, I am watching'],
+      done: ['blessed and finished', 'the bell rings for that', 'a clean ending'],
+      testFail: ['an unlucky fortune', 'the flames flickered', 'draw another fortune slip'],
+      testPass: ['great blessing', 'all lanterns lit'],
+      shipped: ['carried off by foxfire', 'sent with a blessing', 'out the gate it goes'],
+      held: ['my tails! All nine!', 'spirits are not for carrying', 'gently, please'],
+      landed: ['on four paws, always', 'soft as snow', 'tails all counted'],
+      night: ['foxfire shows best at night', 'the moon is over the gate', 'spirit hours'],
+    },
+  });
+
+  defineSpecies({
+    id: 'tengu', name: 'Tengu', kind: 'float',
+    blurb: 'A proud mountain goblin with crow wings, a very long nose and a feather fan that makes wind.',
+    accent: '#d8453a',
+    radius: [40, 42, 48, 54],
+    reach: () => 2.34,
+    half: (r) => r * 1.6,
+    draw: () => drawTengu(),
+    trail: null,
+    attack: {
+      style: 'windpalm', charge: 0.36, behind: false,
+      resolve: (isBoss) => ({ style: 'windpalm', charge: isBoss ? 0.9 : 0.36 }),
+      origin: (r) => { const m = tenguPose(r).mouth; return [{ x: Math.round(m.x), y: Math.round(m.y) }]; },
+      draw: (r, k, isBoss) => drawPetShot(r, k, isBoss, () => { for (let i = -1; i <= 1; i++) tenguShape(`M-.3 ${i * 0.2}q.3-.14 .6 0`, null, 0.08, TENGU.wind); }, [TENGU.wind, TENGU.leaf, TENGU.ink]),
+    },
+    voice: {
+      hello: ['hmph. You may approach', 'the mountain greets you', 'I flew down for this?'],
+      happy: ['a fine wind today', 'my nose has never been longer', 'even I am impressed', 'ha! Excellent'],
+      hungry: ['a hermit still eats', 'rice. Now, please', 'my stomach grumbles like thunder'],
+      sleepy: ['wings folding', 'I am meditating, not napping', 'hmph... zzz'],
+      bored: ['I could blow your windows open', 'polishing my nose', 'the cedar trees were livelier'],
+      petted: ['not the nose!', 'hmph. Acceptable', 'the feathers, gently'],
+      eat: ['worthy of the mountain', 'hmph. Tasty', 'I will allow seconds'],
+      zapped: ['blown away!', 'begone', 'one wave of the fan', 'swept off the mountain'],
+      bossDown: ['a proper gale for that one', 'pride comes before the fall. Yours', 'the big one flew furthest'],
+      play: ['try to hold your hat', 'race me to the peak', 'watch the leaves'],
+      working: ['training', 'do not disturb the master', 'focus like a mountain'],
+      done: ['as expected of me', 'finished. Naturally', 'hmph. Easy'],
+      testFail: ['hmph. A humbling', 'the wind turned', 'even masters stumble'],
+      testPass: ['flawless, like my nose', 'the mountain approves'],
+      shipped: ['carried on the wind', 'off it flies', 'sent over the peaks'],
+      held: ['unhand me!', 'I have wings, you know', 'this is undignified'],
+      landed: ['I meant to do that', 'a graceful descent', 'hmph'],
+      night: ['crows roost, I do not', 'the mountain is quiet', 'moonlight suits my nose'],
+    },
+  });
+
+  defineSpecies({
+    id: 'kasa', name: 'Kasa', kind: 'ground',
+    blurb: 'An old paper umbrella that came to life: one eye, one leg, a very long tongue. Pick it up and it opens into a parachute.',
+    accent: '#6c5aa8',
+    radius: [40, 42, 48, 54],
+    reach: () => kasaShowering(actPhase('rain')) ? 2.74 : 2.3,
+    half: (r) => r * 1.5,
+    draw: () => drawKasa(),
+    attack: {
+      style: 'ribbon', charge: 0.3, behind: false,
+      resolve: (isBoss) => ({ style: 'ribbon', charge: isBoss ? 0.8 : 0.3 }),
+      origin: (r) => { const m = kasaTongueOrigin(r); return [{ x: Math.round(m.x), y: Math.round(m.y) }]; },
+      draw: (r, k, isBoss) => drawPetLash(kasaTongueOrigin(r), r, k, isBoss, KASA.ink, KASA.tongue, KASA.tongueShade),
+    },
+    voice: {
+      hello: ['boo! Did I scare you?', 'left in a corner for a hundred years, and now, hello', 'bleh!'],
+      happy: ['hop hop hop!', 'not a drop on you while I am here', 'best day since the rainy season', 'bleeeh!'],
+      hungry: ['my tongue is long but my belly is empty', 'a snack? I only have one hand free. Two, actually', 'feed the umbrella'],
+      sleepy: ['folding up', 'lean me in the corner', 'closed for the night'],
+      bored: ['I could pretend to be a normal umbrella', 'is it raining yet?', 'counting my ribs'],
+      petted: ['hee! That tickles my ribs', 'careful, old paper', 'bleh, more'],
+      eat: ['slurp!', 'tongue approved', 'all gone in one lick'],
+      zapped: ['slurp!', 'licked', 'got it on the tongue', 'bleh, crunchy'],
+      bossDown: ['that one took the whole tongue', 'too big to lick twice', 'bleeeh! Gone'],
+      play: ['pick me up, I float!', 'guess if I am alive', 'catch my tongue!'],
+      working: ['keeping the rain off your work', 'standing guard on one leg', 'very busy being an umbrella'],
+      done: ['all dry and done', 'folded and finished', 'hop! Done'],
+      testFail: ['it leaked', 'a rib snapped', 'turned inside out'],
+      testPass: ['not one drop got through', 'watertight'],
+      shipped: ['floated it over', 'sent on the wind', 'out into the rain it goes'],
+      held: ['wheee, parachute!', 'I am flying!', 'do not let go. Actually, let go!'],
+      landed: ['soft landing on one foot', 'boing', 'and folded'],
+      night: ['ghost hours, my favourite', 'boo, quietly', 'umbrellas wake at night'],
+    },
+  });
+
+  defineSpecies({
     id: 'rivet', name: 'Rivet', kind: 'ground',
     blurb: 'An armoured inventor in a bottle-green diving bell with a puffing boiler. Fires hot bolts from a wrist press.',
     accent: '#2f6250',
@@ -2930,7 +3148,7 @@
     blurb: 'A lanky rooftop acrobat in a mustard and charcoal harlequin suit. Swings on long ribbons and snaps them at bugs.',
     accent: '#d9a536',
     radius: [40, 42, 48, 54],
-    reach: () => 2.85,
+    reach: () => 2.74 + skeinLift(),
     half: (r) => r * 2.1,
     draw: () => drawSkein(),
     attack: {
@@ -4435,7 +4653,7 @@
     }
   }
 
-  const gesturePets = new Set(['robot', 'fizz', 'tock', 'bramble', 'cinder', 'marrow', 'pip', 'tarn', 'koji', 'rivet', 'skein', 'moth', 'dash', 'naruto', 'thor', 'ironman', 'spiderman', 'dragon', 'ronaldo']);
+  const gesturePets = new Set(['robot', 'fizz', 'tock', 'bramble', 'cinder', 'marrow', 'pip', 'tarn', 'koji', 'rivet', 'skein', 'moth', 'dash', 'kappa', 'wukong', 'tanuki', 'kitsune', 'tengu', 'kasa', 'naruto', 'thor', 'ironman', 'spiderman', 'dragon', 'ronaldo']);
   const IDLE_GESTURES = [
     { name: 'peek', duration: 1.56, tilt: -0.12, lids: 0, jaw: 0.055, lift: 0.15 },
     { name: 'wink', duration: 0.82, tilt: 0.085, lids: 0, jaw: 0, lift: 0.35 },
@@ -6511,6 +6729,12 @@
     pip: ['envelope', '#f7f8f6', '#c3ced6', '#2c3a4d'],
     tarn: ['bell', '#e8eff5', '#9cb2c7', '#1e2833'],
     koji: ['scroll', '#f5efe2', '#d8c8ae', '#2c1e2e'],
+    kasa: ['comic', '#f3effb', '#cfc5ea', '#231a33'],
+    tengu: ['scroll', '#f6f2ea', '#d9ccb0', '#2a1f24'],
+    kitsune: ['ticket', '#fff7f0', '#f0c9c0', '#3a2326'],
+    tanuki: ['leaf', '#eef5dc', '#bcd69a', '#33241c'],
+    wukong: ['cloud', '#fdf3ea', '#edc9c0', '#3a1f14'],
+    kappa: ['bubble', '#e9f5e2', '#b5d6a8', '#1f3a2c'],
     rivet: ['plate', '#e8efe9', '#a5c0b2', '#1b2621'],
     skein: ['comic', '#f7f1e0', '#d9a536', '#1e1c24'],
     moth: ['leaf', '#efeaf4', '#bba9cc', '#221c2c'],
@@ -7905,6 +8129,112 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
             for (let i = 0; i < 3; i++) kojiShape(`M${f * (0.6 + q * 0.6)} ${-1.15 + (i - 1) * 0.24}Q${f * (0.9 + q * 0.7)} ${-1.25 + (i - 1) * 0.24} ${f * (1.1 + q * 0.8)} ${-1.15 + (i - 1) * 0.24}`, null, 0.05, KOJI.windDeep);
           });
         }
+      },
+    },
+    kappa: {
+      line: ['Dish refilled. I can think again.', 'Full to the brim!', 'Ahh. River-fresh.'],
+      // The dish on its head is the gauge; this only points at it, then pours.
+      front({ n, p, f }) {
+        if (kappa3d.model) return;   // the 3D imp plays its own reminder and refill
+        const x = f * 0.08, top = -2.0;
+        if (p < 0) {
+          const bob = 0.14 * Math.sin(waterLoop(1.6, 0, 0.25) * Math.PI * 2);
+          waterDrop(x, top - 0.95 + bob, 0.5 + 0.14 * n);
+          for (let i = 0; i < 2; i++) {
+            const q = waterLoop(1.1, i * 0.5, 0.3 + i * 0.4);
+            waterFade(Math.sin(q * Math.PI), () => waterInk(`M${x - 0.14} ${top - 0.5 + q * 0.3}l.14 .13l.14-.13`, null, WATER_BLUE, 0.08));
+          }
+          return;
+        }
+        waterFade((0.6 - p) * 6, () => waterInk(`M${x} ${top - 1.5 + 1.5 * smooth01(p / 0.25)}V${top}`, null, WATER_BLUE, 0.16));
+        if (p > 0.2) {
+          const q = (p - 0.2) / 0.8;
+          waterFade((1 - q) * 2, () => {
+            for (let i = 0; i < 6; i++) {
+              const side = i % 2 ? 1 : -1, far = 0.25 + (i >> 1) * 0.22;
+              waterDrop(x + side * far * (0.4 + q), top - Math.sin(q * Math.PI) * (0.75 - (i >> 1) * 0.15) + q * 0.3, 0.16);
+            }
+          });
+        }
+      },
+    },
+    wukong: {
+      line: ['The gourd never runs dry!', 'Sweet as mountain spring water.', 'My cloud is fluffy again.'],
+      front({ n, p, f }) {
+        // While drinking the hand carries the gourd inside the body transform.
+        if (wukong3d.model) return;
+        if (p < 0) waterAt(f * 1.29, -0.84, 0.78, 0, () => this.gourd(1 - 0.65 * n, true));
+      },
+      gourd(fill, waiting) {
+        const gourd = new Path2D('M-.1-.56H.1V-.42C.3-.38 .3-.1 .14-.04C.42 .06 .44 .5 0 .52C-.44 .5-.42 .06-.14-.04C-.3-.1-.3-.38-.1-.42Z');
+        wukongShape(gourd, wukongLight(-0.104, 0.177, 0.459, '#ffe093', '#c57b2c', '#5e2e14', '#27150e'), 0);
+        ctx.save(); ctx.clip(gourd);
+        ctx.fillStyle = WATER_BLUE; ctx.fillRect(-0.5, 0.52 - 0.96 * fill, 1, 1);
+        ctx.restore();
+        wukongShape(gourd, null, 0.022);
+        wukongShape('M-.147-.211Q-.203-.317-.087-.353M-.201 .224Q-.212 .106-.106 .086', null, 0.029, '#ffefbc9f');
+        wukongShape('M-.18-.05Q0 .03 .18-.05', null, 0.06, WUKONG.tunic);
+        wukongShape('M-.088-.6H.088', null, 0.092, wukongMetal(-0.65, 0.1));
+        if (waiting) waterDrop(0, -0.95 + 0.26 * waterLoop(2.2, 0, 0.25), 0.26);
+      },
+    },
+    tanuki: {
+      line: ['Fresh tea! Well, water.', 'My leaf perked right up.', 'Pon! Belly full of water.'],
+      front({ n, p, f, out }) {
+        const x = out(1.6), fill = p < 0 ? Math.max(0.2, 1 - n) : smooth01(p / 0.5);
+        waterFade(p < 0 ? 1 : (1 - p) * 3.5, () => waterAt(x, -0.8, 1, p < 0 ? 0 : f * 0.45 * Math.sin(Math.min(1, p * 2) * Math.PI), () => {
+          tanukiShape('M.34-.12C.5-.1 .52-.3 .68-.34L.72-.24C.6-.2 .6 .04 .38 .06Z', TANUKI.iron);
+          tanukiShape('M-.28-.3Q0-.8 .28-.3', null, 0.13);
+          tanukiShape('M-.28-.3Q0-.8 .28-.3', null, 0.06, TANUKI.wilt);
+          const pot = new Path2D('M-.44 0C-.44-.24-.24-.34 0-.34C.24-.34 .44-.24 .44 0C.44 .26 .26 .38 0 .38C-.26 .38-.44 .26-.44 0Z');
+          tanukiShape(pot, TANUKI.iron, 0);
+          ctx.save(); ctx.clip(pot); ctx.globalAlpha *= 0.85; ctx.fillStyle = WATER_BLUE; ctx.fillRect(-0.5, 0.38 - 0.72 * fill, 1, 1); ctx.restore();
+          tanukiShape(pot, null, 0.06);
+          if (p < 0) waterDrop(0, -0.92 + 0.26 * waterLoop(2.2, 0, 0.25), 0.26);
+        }));
+      },
+    },
+    kitsune: {
+      line: ['Cool shrine water. Thank you.', 'My flames are steady again.', 'A clean drink, a clear head.'],
+      front({ n, p, f, out }) {
+        const x = out(1.75), fill = p < 0 ? Math.max(0.2, 1 - n) : smooth01(p / 0.5);
+        waterFade(p < 0 ? 1 : (1 - p) * 3.5, () => waterAt(x, -0.8, 1, p < 0 ? 0 : -f * 0.5 * Math.sin(Math.min(1, p * 2) * Math.PI), () => {
+          // A bamboo ladle from the shrine's water basin.
+          kitsuneShape('M.2-.1L.2 .7', null, 0.17);
+          kitsuneShape('M.2-.1L.2 .7', null, 0.08, '#d9b871');
+          const cup = new Path2D('M-.36-.3H.3V.02C.3 .18-.36 .18-.36 .02Z');
+          kitsuneShape(cup, '#e6cc8f', 0);
+          ctx.save(); ctx.clip(cup); ctx.globalAlpha *= 0.85; ctx.fillStyle = WATER_BLUE; ctx.fillRect(-0.5, 0.14 - 0.42 * fill, 1, 1); ctx.restore();
+          kitsuneShape(cup, null, 0.06);
+          if (p < 0) waterDrop(-0.03, -0.72 + 0.24 * waterLoop(2.2, 0, 0.25), 0.26);
+        }));
+      },
+    },
+    tengu: {
+      line: ['Mountain spring water. Hmph, good.', 'Even a master must drink.', 'Cold and clear.'],
+      front({ n, p, f, out }) {
+        const x = out(1.7), fill = p < 0 ? Math.max(0.2, 1 - n) : smooth01(p / 0.5);
+        waterFade(p < 0 ? 1 : (1 - p) * 3.5, () => waterAt(x, -0.85, 1, p < 0 ? 0 : -f * 0.5 * Math.sin(Math.min(1, p * 2) * Math.PI), () => {
+          // A square wooden cup.
+          const cup = new Path2D('M-.36-.3H.36L.3 .3H-.3Z');
+          tenguShape(cup, '#d9b77c', 0);
+          ctx.save(); ctx.clip(cup); ctx.globalAlpha *= 0.85; ctx.fillStyle = WATER_BLUE; ctx.fillRect(-0.5, 0.3 - 0.52 * fill, 1, 1); ctx.restore();
+          tenguShape(cup, null, 0.06);
+          tenguShape('M-.36-.3H.36', null, 0.09, TENGU.wood);
+          if (p < 0) waterDrop(0, -0.78 + 0.26 * waterLoop(2.2, 0, 0.25), 0.26);
+        }));
+      },
+    },
+    kasa: {
+      line: ['Rain! My favourite.', 'Not dry any more.', 'Bleh, refreshing.'],
+      front({ n, p }) {
+        // A small cloud comes over and rains on it.
+        const here = p < 0 ? 0.6 + 0.4 * n : 1;
+        waterFade(p < 0 ? here : (1 - p) * 3.5, () => {
+          waterCloud(0, -2.62, 0.9, p < 0 ? '#c9d4dc' : '#eef4f8');
+          if (p < 0) waterDrop(0, -2.2 + 0.14 * waterLoop(2.2, 0, 0.25), 0.24);
+          else for (let i = 0; i < 4; i++) { const q = (p * 6 + i * 0.25) % 1; waterInk(`M${-0.36 + i * 0.24} ${-2.5 + q * 0.5}l-.02 .12`, null, WATER_BLUE, 0.06); }
+        });
       },
     },
     rivet: {
@@ -9388,7 +9718,6 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   // Ambient movement is one short trip followed by a full, uninterrupted rest.
   // Every pet roams: a floater flies anywhere on the screen, a walker takes a long walk along
   // the dock. Six of them also have stunts of their own, listed below.
-  const LIVELY_PETS = new Set(['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash']);
   const ORIGINAL_ACTIONS = {
     tarn: ['ring', 'sway'],
     koji: ['spin', 'gather'],
@@ -9396,7 +9725,14 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     skein: ['swing', 'flourish'],
     moth: ['flutter', 'lantern'],
     dash: ['juggle', 'hop'],
+    kappa: ['bow', 'cuke', 'hide', 'stomp', 'top', 'fount'],
+    wukong: ['twirl', 'grow', 'clones', 'laugh', 'flip', 'peach'],
+    tanuki: ['teapot', 'statue', 'cursor', 'drum'],
+    kitsune: ['fan', 'foxfire', 'pounce', 'groom'],
+    tengu: ['gust', 'whirl', 'clack', 'huff'],
+    kasa: ['spin', 'lick', 'peek', 'rain'],
   };
+  const ACT_SECONDS = { spin: 2.4, lick: 1.6, peek: 3.2, rain: 3.2, gust: 2.0, whirl: 2.2, clack: 1.8, huff: 2.4, fan: 2.6, foxfire: 3.0, pounce: 1.6, groom: 2.4, teapot: 3.0, statue: 3.0, cursor: 2.8, drum: 2.2, twirl: 1.8, grow: 2.3, clones: 2.5, laugh: 2.0, swing: 2.2, juggle: 1.9, bow: 2.2, cuke: 2.4, hide: 2.6, stomp: 1.7, top: 2.8, fount: 2.4, flip: 1.7, peach: 2.6 };
   const originalAct = { pet: '', kind: '', t: 0, dur: 1, next: 3.5 };
   function resetOriginalAct() {
     originalAct.pet = state.species;
@@ -9406,7 +9742,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     originalAct.next = rand(2.5, 5);
   }
   function updateOriginalAct(dt) {
-    if (!LIVELY_PETS.has(state.species)) { originalAct.kind = ''; return; }
+    if (!ORIGINAL_ACTIONS[state.species]) { originalAct.kind = ''; return; }
     if (originalAct.pet !== state.species) resetOriginalAct();
     const blocked = reduceMotion || !state.hatched || state.asleep
       || pet.held || pet.carried || pet.thrown || pet.working || pet.deploying
@@ -9431,7 +9767,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       const list = ORIGINAL_ACTIONS[state.species];
       originalAct.kind = list[Math.floor(Math.random() * list.length)];
       originalAct.t = 0;
-      originalAct.dur = originalAct.kind === 'swing' ? 2.2 : originalAct.kind === 'juggle' ? 1.9 : 1.5;
+      originalAct.dur = ACT_SECONDS[originalAct.kind] || 1.5;
     }
   }
   function actPhase(kind) {
@@ -10189,6 +10525,24 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     koji: { name: 'breeze-spin', spot: [0.75, 1], tone: [420, 560, 0.35, 'sine'], kick: { tilt: 0.14, stretchT: 0.55 },
       move: (p) => [petWag(p, 1) * 0.1, -petHump(p) * 0.14, petWag(p, 1) * 0.1, 1, 1],
       fx: (p, c) => petScatter(p, 5, 'curl', ['#b98aae', '#e6d9bd'], '', (i, a, s) => [c.f * (a * 2 - 1) * c.hw * 0.95, -0.5 - i * 0.42, 0, c.f * 0.28]) },
+    kappa: { name: 'dish-ripple', spot: [0.3, 0.7], tone: [660, 520, 0.16, 'sine'], kick: { tilt: 0.1 },
+      move: (p) => [0, -petHop(p, 2) * 0.07, petWag(p, 2) * 0.05, 1, 1],
+      fx: (p, c) => kappa3d.model || petRings(p, 3, 0, -c.top + 0.12, 0.6, '#6fcaf2', 0, Math.PI * 2, 0.3) },
+    wukong: { name: 'ear-scratch', spot: [0.55, 0.77], tone: [520, 700, 0.14, 'triangle'], kick: { tilt: 0.2 },
+      move: (p, f) => [0, -petHop(p, 3) * 0.05, f * petWag(p, 2) * 0.12, 1, 1],
+      fx: (p, c) => wukong3d.model || petRings(p, 2, 0, -c.top * 0.8, 0.5, '#ffd06b', Math.PI * 1.15, Math.PI * 1.85) },
+    tanuki: { name: 'belly-drum', spot: [0.2, 0.6], tone: [180, 140, 0.18, 'sine'], kick: { knee: 0.3 },
+      move: (p) => [0, 0, 0, 1 + petHop(p, 3) * 0.06, 1 - petHop(p, 3) * 0.05],
+      fx: (p, c) => petRings(p, 3, c.f * 0.5, -0.62, 0.7, '#f3e3c3', -0.9, 0.9) },
+    kitsune: { name: 'tail-swish', spot: [0.5, 1], tone: [880, 1320, 0.16, 'sine'], kick: { tilt: 0.16 },
+      move: (p, f) => [0, 0, f * petWag(p, 3) * 0.05, 1, 1 + petHump(p) * 0.03],
+      fx: (p, c) => petRings(p, 2, -c.f * 0.9, -c.top * 0.6, 0.6, '#7fe3e8', 0, Math.PI * 2) },
+    tengu: { name: 'nose-honk', spot: [0.6, 1], tone: [240, 180, 0.2, 'square'], kick: { tilt: -0.2 },
+      move: (p, f) => [-f * petHump(p) * 0.06, 0, -f * petHump(p) * 0.12, 1, 1],
+      fx: (p, c) => petRings(p, 2, c.f * 1.0, -c.top * 0.68, 0.45, '#f6f2ea', -0.8, 0.8) },
+    kasa: { name: 'rib-tickle', spot: [0.4, 1], tone: [660, 990, 0.12, 'triangle'], kick: { tilt: 0.1 },
+      move: (p, f) => [0, -petHop(p, 2) * 0.08, f * petWag(p, 4) * 0.06, 1, 1],
+      fx: (p, c) => petRings(p, 2, 0, -c.top * 0.75, 0.55, '#efe6cf', Math.PI * 1.1, Math.PI * 1.9) },
     rivet: { name: 'steam-puff', spot: [0.75, 1], tone: [900, 500, 0.25, 'triangle'], kick: { knee: 0.45, shake: 0.2 },
       move: (p) => [0, 0, 0, 1 + petHump(p) * 0.06, 1 - petHump(p) * 0.06 + petHump(p * 2 - 1) * 0.04],
       fx: (p, c) => petScatter(p, 8, 'puff', ['#eef2f1', '#d5dedb'], '#54665f', (i, a, s) => [s * (0.75 + a * 0.75), -c.top * 0.72 - a * a * 0.5, 0, 0.08 + a * 0.16]) },
@@ -13156,6 +13510,18 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   };
   const petDot = (x, y, s) => { const p = new Path2D(); p.arc(x, y, s, 0, Math.PI * 2); return p; };
   const petGaze = { x: 0, y: 0, t: 0 };
+  // Bloom: a soft halo behind anything that is meant to be a light.
+  function petGlow(x, y, size, color, alpha = 0.22) {
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  // A limb is one bent stroke from the joint to the hand or ankle, so it always stays attached.
+  function petLimb(shape, x0, y0, x1, y1, bend, width, fill) {
+    const mx = (x0 + x1) / 2 - (y1 - y0) * bend, my = (y0 + y1) / 2 + (x1 - x0) * bend;
+    const d = `M${x0.toFixed(3)} ${y0.toFixed(3)}Q${mx.toFixed(3)} ${my.toFixed(3)} ${x1.toFixed(3)} ${y1.toFixed(3)}`;
+    shape(d, null, width + 0.11);
+    shape(d, null, width, fill);
+  }
 
   // Where the head is, how it is tilted, and where the muzzle ends up. The drawing, the gaze
   // and the shot all read this one pose, so a shot always leaves from the part that fires it.
@@ -13167,6 +13533,22 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     }
     const c = Math.cos(angle), s = Math.sin(angle), up = Math.sin(pet.t * rate) * r * bob;
     return { f, head, angle, mouth: { x: pet.x + f * (x + mx * c - my * s) * r, y: pet.y + (y + mx * s + my * c) * r + up } };
+  }
+
+  // Project a local weapon anchor to logical pixels for the native overlay and the canvas.
+  function attackBodyMatrix(stage, transform) {
+    ctx.save();
+    ctx.resetTransform();
+    ctx.translate(pet.x, pet.y);
+    ctx.scale(...waterSquash());
+    ctx.translate(-pet.x, -pet.y);
+    let matrix;
+    stageBody({ ...stage, shadow: false }, () => {
+      transform();
+      matrix = ctx.getTransform();
+    });
+    ctx.restore();
+    return matrix;
   }
 
   function updatePetGaze(r, pose) {
@@ -13991,6 +14373,2118 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       if (s.asleep) drawPetZs(0.95, -2.25, t, pose.f, tarnShape, '#e8eff5');
     });
   }
+  // ---------------------------------------------------------------- Kappa, the river imp
+  const KAPPA = { ink: '#1f3a2c', skin: '#6fb86a', shade: '#4f9655', pale: '#c3d3a0', paleShade: '#a3b889', belly: '#f1e7bd', bellyShade: '#dccf9b', shell: '#9a6a3c', shellShade: '#7a4f2a', shellHi: '#c08d55', beak: '#f2c14e', beakShade: '#d79a2e', hair: '#2f6b45', dish: '#f6f1df', dishShade: '#d3c7a6', cuke: '#4f9b3f', cukeHi: '#9bd77c', web: '#e7b045', blush: '#e58f7c', water: '#6fcaf2', shine: '#f4fbff' };
+  const kappaShape = petShaper(KAPPA.ink);
+  function kappaPose(r) {
+    const pose = petPose(r, { x: 0.08, y: -1.42 + (state.asleep ? 0.3 : 0), mx: 0.66, my: 0.1, rest: state.asleep ? 0.2 : 0, lo: -0.6, hi: 0.5 });
+    // In 3D the beak is wherever the model put it last frame.
+    if (kappa3d.model && kappa3d.mouth) pose.mouth = { x: pet.x + kappa3d.mouth.x * r, y: pet.y + kappa3d.mouth.y * r };
+    return pose;
+  }
+  function kappaLimb(x0, y0, x1, y1, bend, width, fill) { petLimb(kappaShape, x0, y0, x1, y1, bend, width, fill); }
+  function drawKappaDrop(x, y, size) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(size, size);
+    kappaShape('M0-.62C.1-.35 .4-.05 .4 .2A.4 .4 0 0 1-.4 .2C-.4-.05-.1-.35 0-.62Z', KAPPA.water, 0.12);
+    kappaShape('M-.2 .2Q-.18 .36-.04 .4', null, 0.1, KAPPA.shine);
+    ctx.restore();
+  }
+  function drawKappaFlat() {
+    const pose = kappaPose(petR());
+    updatePetGaze(petR(), pose);
+    stageBody({ shadow: false }, (r, t) => {
+      const s = petFace(t), stride = pet.stride || 0, walking = pet.walking && !s.asleep;
+      const step = walking ? Math.sin(stride) : 0, still = reduceMotion ? 0 : 1;
+      const dry = s.thirst, skin = mixHex(KAPPA.skin, KAPPA.pale, dry * 0.75), dark = mixHex(KAPPA.shade, KAPPA.paleShade, dry * 0.75);
+      const bow = Math.sin(actPhase('bow') * Math.PI), cuke = actPhase('cuke'), hide = actPhase('hide'), stomp = actPhase('stomp');
+      const tuck = smooth01(Math.min(1, hide * 6, (1 - hide) * 6));
+      const lift = stomp > 0 ? (stomp < 0.45 ? Math.sin(stomp / 0.45 * Math.PI / 2) : 1 - clamp((stomp - 0.45) / 0.1, 0, 1)) : 0;
+      const thud = stomp > 0.55 ? (1 - stomp) / 0.45 * Math.sin((stomp - 0.55) * Math.PI * 6) * 0.07 : 0;
+      const wobble = still * Math.sin(t * 2.3) * 0.07 * dry;
+      const sit = s.asleep ? 0.18 : 0, air = pet.held ? 1 : 0;
+      ctx.scale(pose.f * r, r);
+      ctx.scale(1 + thud, 1 - thud);
+      ctx.rotate(wobble - lift * 0.1);
+
+      // Shell: on the back, and the whole imp folds into it when it hides.
+      const drawShell = () => {
+      ctx.save();
+      ctx.translate(lerp(-0.42, 0, tuck), lerp(-0.8 + sit, -0.46, tuck));
+      ctx.rotate(lerp(-0.16, 0, tuck) + tuck * still * Math.sin(t * 9) * 0.07);
+      ctx.scale(1 + tuck * 0.25, 1 + tuck * 0.05);
+      const shell = new Path2D('M-.44 0C-.44-.36-.24-.52 0-.52C.26-.52 .46-.34 .46 0C.46 .3 .26 .46 0 .46C-.26 .46-.44 .3-.44 0Z');
+      kappaShape(shell, KAPPA.shell, 0);
+      ctx.save(); ctx.clip(shell);
+      kappaShape('M-.5 .12Q0 .34 .5 .08V.6H-.5Z', KAPPA.shellShade, 0);
+      kappaShape('M-.14-.3L.12-.32L.26-.06L.1 .18L-.16 .18L-.3-.06ZM-.14-.3L-.3-.52M.12-.32L.26-.54M.26-.06L.5-.06M.1 .18L.22 .44M-.16 .18L-.26 .44M-.3-.06L-.5-.08', null, 0.045, KAPPA.shellShade);
+      kappaShape('M-.3-.3Q-.2-.42-.04-.44', null, 0.05, KAPPA.shellHi);
+      ctx.restore();
+      kappaShape(shell);
+      if (tuck > 0.9 && hide > 0.4 && hide < 0.68) {
+        // Peeking out of the dark opening.
+        kappaShape('M.12-.12Q.36-.2 .44 .02Q.36 .2 .12 .14Z', KAPPA.ink, 0);
+        for (const ey of [-0.05, 0.07]) kappaShape(petDot(0.3 + petGaze.x * 0.03, ey, 0.035), KAPPA.shine, 0);
+      }
+      ctx.restore();
+      };
+      if (tuck <= 0) drawShell();
+
+      if (tuck < 0.98) {
+        ctx.save();
+        ctx.translate(0, -0.5); ctx.scale(1 - tuck, 1 - tuck); ctx.translate(0, 0.5);
+
+        const upper = () => { ctx.translate(0, -0.46 + sit); ctx.rotate(bow * 0.62 + (walking ? step * 0.04 : 0) - air * 0.06); ctx.translate(0, 0.46); };
+        const hop = walking ? Math.abs(Math.cos(stride)) * 0.04 : pet.happy > 0 ? Math.abs(Math.sin(t * 11)) * 0.05 * still : 0;
+        // Hands, in body space: [x, y].
+        let near = [0.56 + step * -0.16, -0.5 + sit * 0.4], far = [-0.5 + step * 0.16, -0.52 + sit * 0.4];
+        if (air) { near = [0.82, -1.26]; far = [-0.74, -1.22]; }
+        else if (s.charge > 0) near = [lerp(0.5, 0.3, s.charge), lerp(-0.7, -1.98, s.charge)];
+        else if (s.firing) near = [0.92, -1.22];
+        else if (cuke > 0) { const up = Math.sin(cuke * Math.PI * 6); near = [0.66, -1.08 - Math.max(0, up) * 0.1]; far = [-0.52, -1.08 - Math.max(0, -up) * 0.1]; }
+        else if (bow > 0) near = [lerp(near[0], 0.2, bow), lerp(near[1], -1.92, bow)];
+        else if (stomp > 0) { near = [0.6 + lift * 0.1, -0.62 - lift * 0.5]; far = [-0.72, -0.7]; }
+        else if (pet.happy > 0) { near = [0.72, -1.3]; far = [-0.66, -1.28]; }
+        else if (dry > 0.5 && !s.asleep) far = [-0.36, -1.5];
+
+        // Far arm, behind the body.
+        ctx.save(); upper();
+        kappaLimb(-0.3, -0.98 + sit, far[0], far[1] + sit * 0.6, -0.2, 0.15, dark);
+        kappaShape(petDot(far[0], far[1] + sit * 0.6, 0.1), KAPPA.web, 0.05);
+        ctx.restore();
+
+        // Legs hinge at the hip; the planted foot stays on the ground.
+        for (const [hx, phase, fill, front] of [[-0.24, Math.PI, dark, false], [0.26, 0, skin, true]]) {
+          const swing = walking ? Math.sin(stride + phase) : 0;
+          let fx = hx + swing * 0.2, fy = walking ? -Math.max(0, Math.cos(stride + phase)) * 0.15 : 0;
+          if (s.asleep) { fx = hx + 0.36; fy = 0; }
+          if (air) { fx = hx + still * Math.sin(t * 5 + phase) * 0.06; fy = 0.06; }
+          if (front && lift > 0) { fx = hx + lift * 0.4; fy = -lift * 0.7; }
+          kappaLimb(hx, -0.5 + sit, fx, fy - 0.1, front ? -0.22 : 0.18, 0.18, fill);
+          kappaShape(`M${fx - 0.16} ${fy}Q${fx - 0.16} ${fy - 0.19} ${fx + 0.05} ${fy - 0.17}L${fx + 0.36} ${fy - 0.08}L${fx + 0.27} ${fy - 0.045}L${fx + 0.37} ${fy}Z`, KAPPA.web, 0.05);
+        }
+
+        // Body: pear shaped, with a cream belly plate.
+        ctx.save(); upper();
+        ctx.translate(0, sit - hop);
+        const body = new Path2D('M-.5-.42C-.64-.82-.44-1.16 0-1.16C.44-1.16 .64-.82 .5-.42Q0-.2-.5-.42Z');
+        kappaShape(body, skin, 0);
+        ctx.save(); ctx.clip(body);
+        kappaShape('M-.7-.7Q-.3-.4 .7-.56V0H-.7Z', dark, 0);
+        ctx.restore();
+        kappaShape(body);
+        const plate = new Path2D('M-.06-.36C-.26-.58-.18-.98 .14-1C.44-.98 .54-.6 .38-.36Q.16-.26-.06-.36Z');
+        kappaShape(plate, KAPPA.belly, 0.045);
+        kappaShape('M-.1-.58Q.16-.5 .46-.6M-.08-.8Q.16-.72 .44-.82', null, 0.04, KAPPA.bellyShade);
+
+        // Head, kept level over the hips while the body bows so the dish does not spill.
+        ctx.save();
+        ctx.translate(0.08, -1.42 + (s.asleep ? 0.06 : 0) + 0.05 * dry);
+        ctx.rotate(pose.angle * (s.charge > 0 || s.firing ? 0.35 : 1) - bow * 0.5 + idleGesture.tilt * 0.4 - wobble * 0.6);
+        const head = new Path2D('M-.5 0C-.5-.36-.28-.5 0-.5C.3-.5 .5-.34 .5 0C.5 .3 .3 .42 0 .42C-.3 .42-.5 .3-.5 0Z');
+        kappaShape(head, skin, 0);
+        ctx.save(); ctx.clip(head);
+        kappaShape('M-.6 .16Q-.1 .44 .6 .2V.6H-.6Z', dark, 0);
+        ctx.restore();
+        kappaShape(head);
+        // Beak: the lower half drops to talk, yawn and squirt.
+        const gape = s.gape * 1.6;
+        if (gape > 0.02) kappaShape('M.2 .1L.66 .1L.5 .3Z', '#5a2a22', 0);
+        ctx.save(); ctx.translate(0.2, 0.14); ctx.rotate(gape); ctx.translate(-0.2, -0.14);
+        kappaShape('M.2 .14Q.48 .16 .7 .12Q.52 .32 .2 .28Z', KAPPA.beakShade, 0.05);
+        ctx.restore();
+        kappaShape('M.16 0Q.5-.12 .78 .1Q.48 .16 .18 .14Z', KAPPA.beak, 0.05);
+        kappaShape(petDot(0.56, 0.02, 0.018), KAPPA.ink, 0);
+        // Eyes.
+        const wide = pet.surprise > 0 ? 1.28 : 1;
+        for (const [ex, front] of [[-0.06, false], [0.27, true]]) {
+          const open = (front ? s.open * (1 - s.wink) : s.open) * wide;
+          if (open < 0.14) kappaShape(`M${ex - 0.1}-.1Q${ex} ${s.happy ? -0.2 : -0.02} ${ex + 0.1}-.1`, null, 0.05);
+          else {
+            ctx.beginPath(); ctx.ellipse(ex, -0.12, 0.115 * wide, 0.15 * open, 0, 0, Math.PI * 2);
+            ctx.fillStyle = KAPPA.shine; ctx.fill(); ctx.lineWidth = 0.045; ctx.strokeStyle = KAPPA.ink; ctx.stroke();
+            const px = ex + 0.02 + petGaze.x * 0.05, py = -0.12 + petGaze.y * 0.05 * open;
+            kappaShape(petDot(px, py, (pet.surprise > 0 ? 0.04 : 0.06) * Math.min(1, open + 0.3)), KAPPA.ink, 0);
+            kappaShape(petDot(px + 0.02, py - 0.025, 0.02), KAPPA.shine, 0);
+          }
+        }
+        if (dry > 0.4) kappaShape('M-.18-.34L.02-.28M.4-.32L.2-.28', null, 0.045);
+        kappaShape('M-.3 .1h.1M.02 .12h.08', null, 0.05, KAPPA.blush);
+        // The fringe of hair around the dish.
+        kappaShape('M-.52-.14L-.47-.4L-.37-.26L-.29-.5L-.18-.34L-.06-.56L.06-.36L.18-.54L.28-.34L.4-.46L.5-.18Q0-.46-.52-.14Z', KAPPA.hair, 0.045);
+        // The dish. Its water is the thirst gauge: full when the owner has drunk, nearly dry when not.
+        ctx.translate(0, 0.12);
+        const level = clamp(1 - dry, 0.08, 1), slosh = (walking ? -step * 0.05 : 0) + still * Math.sin(t * 3.1) * 0.012;
+        kappaShape('M-.37-.56Q-.3-.4 0-.4Q.3-.4 .37-.56Z', KAPPA.dishShade, 0.05);
+        ctx.beginPath(); ctx.ellipse(0, -0.57, 0.37, 0.1, 0, 0, Math.PI * 2);
+        ctx.fillStyle = level < 0.3 ? KAPPA.dishShade : KAPPA.dish; ctx.fill(); ctx.lineWidth = 0.05; ctx.strokeStyle = KAPPA.ink; ctx.stroke();
+        if (s.asleep) kappaShape('M-.34-.58Q0-.78 .4-.6Q0-.5-.34-.58ZM-.34-.58L.34-.6', '#5fa646', 0.04);
+        else {
+          ctx.beginPath(); ctx.ellipse(slosh, -0.57, 0.3 * (0.35 + 0.65 * level), 0.068 * (0.35 + 0.65 * level), 0, 0, Math.PI * 2);
+          ctx.fillStyle = KAPPA.water; ctx.fill();
+          if (level > 0.3) kappaShape(`M${-0.16 + slosh}-.59Q${-0.06 + slosh}-.62 ${0.04 + slosh}-.6`, null, 0.03, KAPPA.shine);
+          else kappaShape('M-.2-.6L-.08-.55L-.12-.5M.1-.62L.16-.55L.28-.56', null, 0.025, KAPPA.ink);
+        }
+        ctx.restore();
+        ctx.restore();
+
+        // Near arm, in front of the body.
+        ctx.save(); upper();
+        kappaLimb(0.34, -0.98 + sit, near[0], near[1] + sit * 0.6, 0.22, 0.16, skin);
+        kappaShape(petDot(near[0], near[1] + sit * 0.6, 0.11), KAPPA.web, 0.05);
+        ctx.restore();
+        ctx.restore();
+      }
+      if (tuck > 0) drawShell();
+
+      // A cucumber tossed from hand to hand.
+      if (cuke > 0) {
+        const a = cuke * Math.PI * 3, fade = Math.min(1, cuke * 8, (1 - cuke) * 8);
+        ctx.save(); ctx.globalAlpha *= fade;
+        ctx.translate(0.07 + Math.cos(a) * 0.6, -1.18 - Math.abs(Math.sin(a)) * 0.82); ctx.rotate(Math.sin(a) * 0.9);
+        kappaShape('M-.24-.11Q-.38 0-.24 .11H.24Q.38 0 .24-.11Z', KAPPA.cuke, 0.05);
+        kappaShape('M-.18-.04H.16', null, 0.04, KAPPA.cukeHi);
+        kappaShape('M-.1 .04h.02M.08 .04h.02', null, 0.03, KAPPA.ink);
+        ctx.restore();
+      }
+      // One drop gets away at the bottom of the bow.
+      const spill = actPhase('bow');
+      if (spill > 0.45 && spill < 0.95) { const q = (spill - 0.45) / 0.5; ctx.save(); ctx.globalAlpha *= 1 - q * q; drawKappaDrop(1.02 + q * 0.12, -1.42 + q * q * 1.3, 0.16); ctx.restore(); }
+      // The stomp lands with two puffs of dust.
+      if (stomp > 0.55) {
+        const q = (stomp - 0.55) / 0.45;
+        ctx.save(); ctx.globalAlpha *= 1 - q;
+        for (const d of [-1, 1]) kappaShape(petDot(0.5 + d * (0.3 + q * 0.5), -0.06 - q * 0.12, 0.07 + q * 0.07), '#e8e2cf', 0.035);
+        ctx.restore();
+      }
+      // Scooped water held up before the squirt.
+      if (s.charge > 0.3 && tuck < 0.5) drawKappaDrop(0.3, -2.12, 0.1 + 0.12 * s.charge);
+      // Carried, the dish slops over.
+      if (air && !reduceMotion) for (let i = 0; i < 2; i++) { const q = (t * 1.3 + i * 0.5) % 1; ctx.save(); ctx.globalAlpha *= 1 - q; drawKappaDrop((i ? -0.42 : 0.5) * (1 + q * 0.4), -1.95 + q * q * 0.9, 0.12); ctx.restore(); }
+      if (dry > 0.55 && !s.asleep && tuck < 0.5) { const q = reduceMotion ? 0.4 : (t * 0.6) % 1; ctx.save(); ctx.globalAlpha *= 1 - q; drawKappaDrop(-0.5, -1.5 + q * 0.4, 0.11); ctx.restore(); }
+      if (s.asleep) drawPetZs(0.7, -1.9, t, pose.f, kappaShape, KAPPA.dish);
+    });
+  }
+  // ---------------------------------------------------------------- Kappa in 3D
+  // The same imp as a lit, rigged model. The generated pages carry a three.js subset as inert text
+  // (packages/pet-engine/vendor); it is parsed the first time a 3D pet is drawn. Where it is missing,
+  // or WebGL is refused, drawKappaFlat() above still draws the pet.
+  const KAPPA_UNIT = 0.9;   // one model unit, in body radii
+  function petThree() {
+    if (petThree.lib === undefined) {
+      const source = document.getElementById('pet-three');
+      petThree.lib = null;
+      if (source) {
+        const script = document.createElement('script');
+        script.textContent = source.textContent;
+        document.head.append(script);
+        petThree.lib = window.BitlingThree || null;
+      }
+    }
+    return petThree.lib;
+  }
+  // One WebGL context and one environment map, shared by every 3D pet; only one is on screen at a time.
+  function petStage3D(T) {
+    if (!petStage3D.made) {
+      const view = document.createElement('canvas');
+      const renderer = new T.WebGLRenderer({ canvas: view, antialias: true, alpha: true });
+      view.addEventListener('webglcontextlost', () => { for (const lost of [kappa3d, wukong3d]) { lost.model = null; lost.failed = true; } });
+      renderer.setClearColor(0x000000, 0);
+      renderer.outputColorSpace = T.SRGBColorSpace;
+      renderer.toneMapping = T.ACESFilmicToneMapping;
+      petStage3D.made = { view, renderer, env: new T.PMREMGenerator(renderer).fromScene(new T.RoomEnvironment(), 0.04).texture };
+    }
+    return petStage3D.made;
+  }
+  const kappa3d = { model: null, failed: false, mouth: null, t: 0 };
+  function kappaModel() {
+    if (kappa3d.model || kappa3d.failed) return kappa3d.model;
+    try {
+      const T = petThree();
+      if (!T) throw new Error('three.js is not bundled into this page');
+      kappa3d.model = buildKappa3D(T);
+    } catch (error) {
+      kappa3d.failed = true;
+      console.warn('Kappa falls back to its flat drawing:', error.message);
+    }
+    return kappa3d.model;
+  }
+
+  function buildKappa3D(T) {
+    const canvasOf = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; return [c, c.getContext('2d')]; };
+    const rgba = (h, a = 1) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
+    const GREEN = '#46a23f', PALE = '#b4bf8c';
+    const mix = (a, b, t) => `#${hexRgb(a).map((v, i) => Math.round(lerp(v, hexRgb(b)[i], t)).toString(16).padStart(2, '0')).join('')}`;
+
+    const { view, renderer, env } = petStage3D(T);
+    const scene = new T.Scene();
+    scene.environment = env;
+    scene.environmentIntensity = 0.42;
+    const light = (color, power, x, y, z) => { const l = new T.DirectionalLight(color, power); l.position.set(x, y, z); scene.add(l); };
+    light('#fff0d8', 2.3, -2.8, 4.8, 3.6);   // warm key
+    light('#9fd6ff', 3.0, 3.4, 2.6, -3.4);   // cool rim
+    light('#ffd7ae', 0.45, 2.6, 0.8, 3);     // fill
+    scene.add(new T.HemisphereLight('#e6efff', '#4d7a3a', 0.55));
+    const camera = new T.PerspectiveCamera(24, 1, 0.1, 50);
+    camera.position.set(0, 2.9, 9.2); camera.lookAt(0, 1.35, 0); camera.updateMatrixWorld();
+    const VIEW = 2 * camera.position.distanceTo(new T.Vector3(0, 1.35, 0)) * Math.tan(12 * Math.PI / 180);   // model units the frame shows
+
+    // Low-frequency roughness, so the highlight breaks up like soft vinyl instead of glass.
+    const rough = (() => {
+      const n = 64, cells = 6, data = new Uint8Array(n * n * 4), rnd = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const u = x / n * cells, v = y / n * cells, xi = Math.floor(u), yi = Math.floor(v), a = smooth01(u - xi), b = smooth01(v - yi), w = (i, j) => rnd((xi + i) % cells, (yi + j) % cells);
+        const value = w(0, 0) * (1 - a) * (1 - b) + w(1, 0) * a * (1 - b) + w(0, 1) * (1 - a) * b + w(1, 1) * a * b, i = (y * n + x) * 4;
+        data[i] = data[i + 1] = data[i + 2] = Math.round((0.62 + 0.38 * value) * 255); data[i + 3] = 255;
+      }
+      const texture = new T.DataTexture(data, n, n); texture.wrapS = texture.wrapT = T.RepeatWrapping; texture.needsUpdate = true; return texture;
+    })();
+    const mat = (color, o = {}) => new T.MeshPhysicalMaterial({ color, roughness: 0.55, metalness: 0, ...o });
+    const vinyl = { roughness: 0.62, roughnessMap: rough, clearcoat: 0.3, clearcoatRoughness: 0.5, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new T.Color('#d8ffb8') };
+
+    // Painted skin: belly, lighter face, blush, darker back and the soft shade where head meets body.
+    const Y0 = 0.14, Y1 = 2.05, PAINT = 256, [skinCanvas, sg] = canvasOf(PAINT), skinTex = new T.CanvasTexture(skinCanvas);
+    skinTex.colorSpace = T.SRGBColorSpace; skinTex.wrapS = T.RepeatWrapping; skinTex.anisotropy = 4;
+    const py = (y) => (1 - (y - Y0) / (Y1 - Y0)) * PAINT;
+    const blob = (u, y, ru, ry, color, alpha, edge = 0.7) => {
+      for (const wrap of [-1, 0, 1]) {
+        sg.save(); sg.translate((u + wrap) * PAINT, py(y)); sg.scale(ru * PAINT, ry / (Y1 - Y0) * PAINT);
+        const g = sg.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, rgba(color, alpha)); g.addColorStop(edge, rgba(color, alpha)); g.addColorStop(1, rgba(color, 0));
+        sg.fillStyle = g; sg.beginPath(); sg.arc(0, 0, 1, 0, 7); sg.fill(); sg.restore();
+      }
+    };
+    let painted = -1;
+    function paintSkin(k) {
+      if (k === painted) return;
+      painted = k;
+      const base = mix(GREEN, PALE, k), dark = mix('#256b33', PALE, k * 0.7), light = mix('#86d267', '#cfd8a6', k), cream = mix('#f3df9a', '#eee6c8', k);
+      const wash = sg.createLinearGradient(0, 0, 0, PAINT); wash.addColorStop(0, mix(base, light, 0.3)); wash.addColorStop(0.55, base); wash.addColorStop(1, mix(base, dark, 0.55));
+      sg.fillStyle = wash; sg.fillRect(0, 0, PAINT, PAINT);
+      blob(0, 1.15, 0.24, 1.3, dark, 0.5, 0.2);
+      for (const [u, y, size] of [[0.07, 1.72, 0.022], [0.95, 1.58, 0.028], [0.13, 1.5, 0.018], [0.9, 1.8, 0.016], [0.02, 1.46, 0.02]]) blob(u, y, size, size * 3.4, dark, 0.75, 0.5);
+      blob(0.5, 1.5, 0.21, 0.42, light, 0.55, 0.35);
+      const neck = sg.createLinearGradient(0, py(1.2), 0, py(0.86)); neck.addColorStop(0, rgba(dark, 0)); neck.addColorStop(0.5, rgba(dark, 0.42)); neck.addColorStop(1, rgba(dark, 0));
+      sg.fillStyle = neck; sg.fillRect(0, py(1.2), PAINT, py(0.86) - py(1.2));
+      blob(0.5, 0.55, 0.155, 0.37, cream, 1, 0.86);
+      blob(0.5, 0.38, 0.11, 0.16, mix(cream, '#c9a85e', 0.6), 0.35, 0.2);
+      for (const side of [-1, 1]) blob(0.5 + side * 0.125, 1.33, 0.042, 0.075, '#ff7d78', 0.6 * (1 - k), 0.25);
+      skinTex.needsUpdate = true;
+      M.skin.color.set(base);
+    }
+    // The shell is painted in polar space: row 0 is the middle of the back, each band below it a ring of plates.
+    // The lower half is the pale plate under the belly, which shows when it tucks in.
+    const shellPaint = (grey) => {
+      const [c, g] = canvasOf(256), steps = grey ? ['#8a8a8a', '#b8b8b8', '#dddddd'] : ['#6d3f17', '#8a5424', '#a86c30'];
+      g.fillStyle = grey ? '#555555' : '#3f220c'; g.fillRect(0, 0, 256, 256);
+      const plate = (x, y, w, h, tones) => tones.forEach((tone, i) => { const inset = 3 + i * 4; if (w > inset * 2 && h > inset * 2) { g.fillStyle = tone; g.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2); } });
+      steps.forEach((tone, i) => { g.fillStyle = tone; g.fillRect(0, 0, 256, 22 - i * 4); });
+      for (let i = 0; i < 6; i++) plate(i * 256 / 6, 22, 256 / 6, 50, steps);
+      for (let i = -1; i < 12; i++) plate((i + 0.5) * 256 / 12, 72, 256 / 12, 44, steps);
+      g.fillStyle = grey ? '#9a9a9a' : '#7a4a1e'; g.fillRect(0, 116, 256, 140);
+      g.fillStyle = grey ? '#777777' : '#b89a5a'; g.fillRect(0, 150, 256, 106);
+      const under = grey ? ['#b0b0b0', '#d0d0d0'] : ['#dcc98c', '#eadba6'];
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) plate(i * 256 / 6, 150 + row * 36, 256 / 6, 36, under);
+      return c;
+    };
+    const shellTex = new T.CanvasTexture(shellPaint(false)); shellTex.colorSpace = T.SRGBColorSpace;
+
+    const M = {
+      body: mat('#ffffff', { map: skinTex, ...vinyl }), skin: mat(GREEN, vinyl),
+      leaf: mat('#1f6a34', { roughness: 0.62 }), leafLight: mat('#2f8a3e', { roughness: 0.62 }), pad: mat('#4f9f3f', { roughness: 0.5, clearcoat: 0.4 }),
+      shell: mat('#ffffff', { map: shellTex, bumpMap: new T.CanvasTexture(shellPaint(true)), bumpScale: 2.2, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.3 }),
+      shellRim: mat('#c9954a', { roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.35 }),
+      beak: mat('#f39a1e', { roughness: 0.36, clearcoat: 0.55, clearcoatRoughness: 0.35 }), beakDark: mat('#7a3d08', { roughness: 0.6 }),
+      dish: mat('#ddd6c2', { roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 }),
+      water: mat('#2aa6ea', { roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, emissive: new T.Color('#1680c8'), emissiveIntensity: 0.45 }),
+      eye: mat('#fbfbf6', { roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 }), iris: mat('#5b3413', { roughness: 0.2, clearcoat: 1 }), pupil: mat('#0b0f0d', { roughness: 0.1, clearcoat: 1 }),
+      lash: mat('#1c4a26', { roughness: 0.7 }), cuke: mat('#3d8f3a', { roughness: 0.4, clearcoat: 0.4 }), cukeLight: mat('#b9dd8c', { roughness: 0.5 }), dust: mat('#e8e2cf', { roughness: 0.9 }),
+      glint: new T.MeshBasicMaterial({ color: '#ffffff' }), ripple: new T.MeshBasicMaterial({ color: '#d6f1ff' }),
+      ask: new T.MeshBasicMaterial({ color: WATER_BLUE, toneMapped: false }),   // unlit: every pet's reminder is this one blue
+    };
+    const mesh = (geometry, material, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) => { const o = new T.Mesh(geometry, material); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o; };
+    const ball = new T.SphereGeometry(1, 24, 16), bead = new T.SphereGeometry(1, 12, 8);
+    const lathe = (points, samples, segments) => new T.LatheGeometry(new T.SplineCurve(points.map(([radius, y]) => new T.Vector2(radius, y))).getPoints(samples), segments);
+    const glowSprite = (color, alpha) => {
+      const [c, g] = canvasOf(64), fade = g.createRadialGradient(32, 32, 0, 32, 32, 32); fade.addColorStop(0, rgba(color, alpha)); fade.addColorStop(1, rgba(color, 0));
+      g.fillStyle = fade; g.fillRect(0, 0, 64, 64);
+      return new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), blending: T.AdditiveBlending, depthWrite: false }));
+    };
+    const root = new T.Group(), torso = new T.Group(), shell = new T.Group(), fx = new T.Group();
+    scene.add(root); root.add(torso, fx);
+
+    // Body and head are one skin with a soft neck, bent by two bones.
+    const NECK = 1.05, bodyGeo = lathe([[0, 0.14], [0.3, 0.15], [0.5, 0.26], [0.6, 0.48], [0.61, 0.66], [0.55, 0.86], [0.49, 1.0], [0.51, 1.12], [0.65, 1.28], [0.75, 1.5], [0.73, 1.72], [0.6, 1.9], [0.38, 2.01], [0, 2.05]], 30, 32);
+    bodyGeo.rotateY(Math.PI); bodyGeo.scale(1, 1, 0.94);   // the texture seam goes to the back
+    const points = bodyGeo.attributes.position, bones = [], weights = [];
+    for (let i = 0; i < points.count; i++) {
+      const y = points.getY(i), up = T.MathUtils.smoothstep(y, 0.9, 1.22);
+      bodyGeo.attributes.uv.setY(i, (y - Y0) / (Y1 - Y0)); bones.push(0, 1, 0, 0); weights.push(1 - up, up, 0, 0);
+    }
+    bodyGeo.setAttribute('skinIndex', new T.Uint16BufferAttribute(bones, 4)); bodyGeo.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4));
+    const body = new T.SkinnedMesh(bodyGeo, M.body), spine = new T.Bone(), head = new T.Bone();
+    head.position.y = NECK; spine.add(head); body.add(spine); body.bind(new T.Skeleton([spine, head])); body.frustumCulled = false; torso.add(body);
+
+    const shellGeo = new T.SphereGeometry(1, 28, 18); shellGeo.rotateX(-Math.PI / 2);
+    shell.add(mesh(shellGeo, M.shell, 0, 0, 0, 0.74, 0.78, 0.52), mesh(new T.TorusGeometry(0.735, 0.07, 8, 36), M.shellRim, 0, 0, 0.02, 1, 1.055, 1)); torso.add(shell);
+
+    const beakTop = mesh(ball, M.beak, 0, 0.36, 0.69, 0.37, 0.13, 0.35), beakLow = mesh(ball, M.beak, 0, 0.27, 0.63, 0.29, 0.085, 0.27);
+    head.add(beakTop, beakLow, mesh(ball, M.beakDark, 0, 0.3, 0.6, 0.26, 0.05, 0.25));
+    for (const side of [-1, 1]) head.add(mesh(bead, M.beakDark, side * 0.085, 0.452, 0.9, 0.02, 0.012, 0.028));
+    const lashGeo = new T.TorusGeometry(1, 0.09, 6, 18, Math.PI); lashGeo.rotateX(Math.PI / 2);
+    const eyes = [-1, 1].map((side) => {
+      const eye = new T.Group(), look = new T.Group(), lid = mesh(new T.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.skin, 0, 0, 0, 0.237);
+      eye.position.set(side * 0.3, 0.6, 0.5); lid.add(mesh(lashGeo, M.lash));
+      look.add(mesh(ball, M.iris, 0, 0, 0.185, 0.14, 0.15, 0.05), mesh(ball, M.pupil, 0, 0, 0.205, 0.095, 0.105, 0.04), mesh(bead, M.glint, -0.05, 0.06, 0.232, 0.038), mesh(bead, M.glint, 0.045, -0.045, 0.236, 0.017));
+      eye.add(mesh(ball, M.eye, 0, 0, 0, 0.225), look, lid); head.add(eye);
+      return { look, lid, pupil: look.children[1] };
+    });
+
+    // The dish: a shallow bowl with a lip, its water, and a fringe of leaves under it.
+    const dish = new T.Group(); dish.position.set(0, 1.0, 0.02); dish.rotation.x = 0.1; head.add(dish);
+    dish.add(mesh(lathe([[0, 0], [0.22, 0.005], [0.36, 0.06], [0.44, 0.15], [0.455, 0.18], [0.43, 0.185], [0.34, 0.1], [0.2, 0.05], [0, 0.045]], 18, 28), M.dish));
+    const water = mesh(new T.CylinderGeometry(0.39, 0.39, 0.012, 28), M.water, 0, 0.135, 0); dish.add(water);
+    const ringGeo = new T.TorusGeometry(1, 0.06, 6, 28); ringGeo.rotateX(Math.PI / 2);
+    const rings = [0, 1].map(() => { const ring = mesh(ringGeo, M.ripple, 0, 0.012, 0); water.add(ring); return ring; });
+    const dishGlow = glowSprite('#5abeff', 0.38); dishGlow.scale.set(1.25, 0.6, 1); dishGlow.position.y = 0.16; dish.add(dishGlow);
+    const pad = mesh(new T.CylinderGeometry(0.5, 0.5, 0.025, 20, 1, false, 0.35, Math.PI * 2 - 0.7), M.pad, 0, 0.2, 0); dish.add(pad);
+    const leafGeo = new T.ConeGeometry(0.17, 1, 8); leafGeo.translate(0, 0.5, 0); leafGeo.scale(0.32, 1, 1);
+    const leaves = Array.from({ length: 14 }, (_, i) => {
+      const pivot = new T.Group(), long = i % 2 === 0, leaf = mesh(leafGeo, long ? M.leaf : M.leafLight, 0.27, 0, 0, 1, long ? 0.56 : 0.42, 1);
+      pivot.position.set(0, 1.035, 0.02); pivot.rotation.y = i / 14 * Math.PI * 2 + 0.22; pivot.add(leaf); head.add(pivot);
+      return { leaf, rest: -(Math.PI / 2 + (long ? 0.4 : 0.24)) };
+    });
+
+    // Limbs: one tapered piece each, the shoulder buried in the body.
+    const armGeo = lathe([[0, -0.66], [0.11, -0.62], [0.165, -0.51], [0.155, -0.4], [0.122, -0.24], [0.108, -0.06], [0.085, 0.04], [0, 0.07]], 14, 12); armGeo.scale(1, 1, 0.84);
+    const arms = [-1, 1].map((side) => { const arm = new T.Group(); arm.position.set(side * 0.49, 0.93, 0.06); arm.add(mesh(armGeo, M.skin)); torso.add(arm); return arm; });
+    const legGeo = new T.CapsuleGeometry(0.15, 0.16, 5, 12);
+    const legs = [-1, 1].map((side) => {
+      const leg = new T.Group(); leg.position.set(side * 0.27, 0.36, 0.02);
+      leg.add(mesh(legGeo, M.skin, 0, -0.1, 0), mesh(ball, M.beak, 0, -0.3, 0.17, 0.24, 0.075, 0.34));
+      for (const toe of [-0.15, 0, 0.15]) leg.add(mesh(bead, M.beak, toe, -0.3, 0.45 - Math.abs(toe) * 0.5, 0.09, 0.062, 0.11));
+      root.add(leg); return leg;
+    });
+
+    // Props. Each is hidden unless this frame asks for it.
+    const dropGeo = lathe([[0, -0.5], [0.3, -0.42], [0.42, -0.1], [0.3, 0.25], [0.1, 0.62], [0, 0.8]], 12, 12);
+    const drops = Array.from({ length: 10 }, () => { const drop = mesh(dropGeo, M.water); fx.add(drop); return drop; });
+    const askDrop = new T.Group(), askGlow = glowSprite('#5abeff', 0.5); askGlow.scale.setScalar(2.6);
+    askGlow.position.z = -0.6;   // behind the drop, so the drop itself stays the reminder blue
+    askDrop.add(mesh(dropGeo, M.ask), mesh(bead, M.glint, -0.16, 0.02, 0.33, 0.07), askGlow); fx.add(askDrop);
+    const orb = new T.Group(), orbGlow = glowSprite('#5abeff', 0.6); orbGlow.scale.setScalar(3.2); orb.add(mesh(ball, M.water), mesh(bead, M.glint, -0.4, 0.4, 0.75, 0.16), orbGlow); fx.add(orb);
+    const streamGeo = new T.CylinderGeometry(0.06, 0.085, 1, 10); streamGeo.translate(0, 0.5, 0);
+    const stream = mesh(streamGeo, M.water); fx.add(stream);
+    const cuke = new T.Group(); cuke.add(mesh(new T.CapsuleGeometry(0.11, 0.42, 5, 12), M.cuke), mesh(new T.CapsuleGeometry(0.03, 0.4, 3, 6), M.cukeLight, 0, 0, 0.095)); cuke.children.forEach((part) => { part.rotation.z = Math.PI / 2; }); fx.add(cuke);
+    const puffs = [-1, 1].map(() => { const puff = mesh(bead, M.dust); fx.add(puff); return puff; });
+    const contact = (() => {
+      const [c, g] = canvasOf(64), fade = g.createRadialGradient(32, 32, 0, 32, 32, 32); fade.addColorStop(0, 'rgba(0,0,0,.6)'); fade.addColorStop(0.5, 'rgba(0,0,0,.26)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = fade; g.fillRect(0, 0, 64, 64);
+      const plane = new T.Mesh(new T.PlaneGeometry(2.1, 1.3), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false }));
+      plane.rotation.x = -Math.PI / 2; plane.position.set(0, 0.012, 0.05); scene.add(plane); return plane;
+    })();
+
+    const S = { yaw: 0.5, sit: 0, air: 0, joy: 0, head: [0, 0, 0], arms: [[0, 0.38], [0, 0.38]], lids: [-1.95, -1.95] };
+    const hump = (p) => smooth01(Math.min(1, p * 6, (1 - p) * 6));
+    const anchor = new T.Vector3();
+    let size = 0, ground = { x: 0, y: 0 }, perUnit = 1;
+
+    function pose(k) {
+      const ease = (from, to, rate) => from + (to - from) * Math.min(1, k.dt * rate);
+      const near = k.f > 0 ? 0 : 1, out = (i) => (i ? 1 : -1), loop = k.still;
+      const bow = Math.sin(k.bow * Math.PI), tuck = Math.max(hump(k.hide), hump(k.top));
+      const peek = k.hide > 0 ? smooth01(1.6 - Math.abs(k.hide - 0.5) * 6) : 0;
+      const lift = k.stomp > 0 ? (k.stomp < 0.45 ? Math.sin(k.stomp / 0.45 * Math.PI / 2) : 1 - clamp((k.stomp - 0.45) / 0.1, 0, 1)) : 0;
+      const thud = k.stomp > 0.55 ? (1 - k.stomp) / 0.45 * Math.sin((k.stomp - 0.55) * Math.PI * 6) * 0.07 : 0;
+      const fount = hump(k.fount), drinking = k.drink >= 0;
+      const cheer = drinking ? Math.sin(clamp((k.drink - 0.42) / 0.45, 0, 1) * Math.PI) : 0;
+      const pat = k.pat >= 0 ? petHump(k.pat) : 0, wag = k.pat >= 0 ? petWag(k.pat, 3) : 0;
+      const chomp = k.cuke > 0.8 ? (k.cuke - 0.8) / 0.2 : 0;
+      const asking = k.asking && !drinking && tuck < 0.3 ? 1 : 0, knock = asking && (k.t % 4.2) < 0.7 ? Math.sin(k.t * 22) * loop : 0;
+      const walk = k.walking ? 1 : 0, swing = walk ? Math.sin(k.stride) : 0;
+      S.sit = ease(S.sit, k.asleep ? 1 : 0, 6); S.air = ease(S.air, k.air ? 1 : 0, 12); S.joy = ease(S.joy, Math.max(k.happy ? 1 : 0, cheer, fount * 0.6), 10);
+      const sit = S.sit, air = S.air, joy = S.joy;
+
+      // It turns to face where it is going, through the front, and whirls when it spins or celebrates.
+      S.yaw = ease(S.yaw, k.f * (walk || k.charge > 0 || k.firing ? 0.95 : 0.5 + k.gazeX * 0.2), 7);
+      const whirl = (k.top > 0 ? smooth01(clamp((k.top - 0.14) / 0.68, 0, 1)) * Math.PI * 8 : 0) + (drinking ? smooth01(clamp((k.drink - 0.42) / 0.4, 0, 1)) * Math.PI * 2 : 0);
+      root.rotation.y = S.yaw + whirl;
+      const hop = walk ? Math.abs(Math.cos(k.stride)) * 0.05 : Math.abs(Math.sin(k.t * 11)) * 0.13 * joy * loop + (k.surprise ? 0.1 : 0) + (k.pat >= 0 ? petHop(k.pat, 2) * 0.06 : 0);
+      const breath = Math.sin(k.t * (k.asleep ? 1.2 : 1.9)) * 0.012 * loop;
+      root.position.y = (hop + lift * 0.1) * (1 - tuck); root.scale.set(1 + thud, 1 - thud, 1 + thud);
+      const topTilt = k.top > 0 ? hump(k.top) * 0.22 : 0, dizzy = Math.sin(k.t * 2.3) * 0.07 * k.dry * loop;
+      torso.position.y = breath - sit * 0.12;
+      torso.rotation.set(bow * 0.3 + sit * 0.1 + k.dry * 0.06 - air * 0.1 + topTilt * Math.sin(k.t * 7), 0,
+        swing * 0.05 + dizzy + wag * 0.09 + out(near) * lift * 0.4 + topTilt * Math.cos(k.t * 7) + tuck * Math.sin(k.t * 9) * 0.06 * loop);
+
+      // Tucked in, the body shrinks inside the shell, which settles on the ground.
+      body.scale.setScalar(1 - 0.5 * tuck); body.position.y = 0.32 * tuck;
+      shell.position.set(0, lerp(0.64, 0.6, tuck), lerp(-0.3, 0, tuck)); shell.scale.setScalar(1 + 0.14 * tuck); shell.rotation.x = tuck * (k.top > 0 ? 1.45 : 1.1);   // lying on the ground, plates up
+      head.scale.setScalar(1 - tuck * (0.75 - 0.5 * peek)); head.position.set(0, NECK - tuck * peek * 0.8, tuck * peek * 2.3);   // it peeks out of the front of the shell
+
+      const glanceUp = asking ? 0.14 + 0.1 * Math.sin(k.t * 0.9) : 0;
+      const target = [
+        k.angle * 0.8 + bow * 0.22 + sit * 0.12 + k.gazeY * 0.18 + k.dry * 0.14 * (1 - asking) - glanceUp - k.charge * 0.22 - fount * 0.28 - cheer * 0.2 - pat * 0.12 - air * 0.12,
+        k.f * k.gazeX * 0.3 * (1 - sit),
+        -swing * 0.04 + sit * 0.16 + wag * 0.14 + k.tilt * 0.5,
+      ];
+      for (let i = 0; i < 3; i++) S.head[i] = ease(S.head[i], target[i], 14);
+      head.rotation.set(S.head[0], S.head[1], S.head[2]);
+
+      // Eyes: lids follow how open they are, pupils follow the gaze.
+      eyes.forEach((eye, i) => {
+        let open = k.open * (1 - bow) * (1 - 0.6 * pat) * (i === near ? 1 - k.wink : 1);
+        if (k.surprise || air > 0.5) open = 1;
+        S.lids[i] = ease(S.lids[i], lerp(1.57, -1.95, open), 22);
+        eye.lid.rotation.x = S.lids[i]; eye.look.visible = S.lids[i] < 1.15;
+        eye.look.rotation.set(k.gazeY * 0.3 - glanceUp * 1.2 - fount * 0.5, k.f * k.gazeX * 0.35 - out(i) * 0.06, 0);
+        eye.pupil.scale.set(0.095, 0.105, 0.04).multiplyScalar(k.surprise || air > 0.5 ? 0.72 : 1 + 0.14 * joy);
+      });
+      const gape = Math.max(k.gape, cheer * 0.2, fount * 0.12, air * 0.16, chomp > 0 ? 0.22 * Math.abs(Math.sin(chomp * Math.PI * 4)) : 0);
+      beakLow.position.y = 0.27 - gape * 0.3; beakLow.rotation.x = gape * 0.6;
+
+      // Arms: [swing forward, lift outward] for each side; the last matching line wins.
+      const want = [[-swing * 0.6, 0.38], [swing * 0.6, 0.38]];
+      if (sit > 0.5) want.forEach((a) => { a[0] = -0.5; a[1] = 0.15; });
+      if (asking) want[near] = [0.1, 2.72 + knock * 0.08];
+      if (k.lift > 0.05) want[near] = [0, lerp(0.38, 2.4, k.lift) + Math.sin(k.t * 8) * 0.2 * k.lift * loop];
+      if (k.pat >= 0) want.forEach((a) => { a[0] = -0.3; a[1] = 0.7; });
+      if (joy > 0.3) want.forEach((a, i) => { a[0] = 0; a[1] = 2.5 + Math.sin(k.t * 12 + i * 2) * 0.18 * loop; });
+      if (fount > 0) want[near] = [0.1, 2.72 + Math.sin(k.fount * Math.PI * 8) * 0.1];
+      if (k.stomp > 0) want.forEach((a) => { a[0] = -0.45; a[1] = 0.65; });
+      if (bow > 0) want.forEach((a) => { a[0] = -0.25 * bow; a[1] = lerp(0.38, 0.2, bow); });
+      if (k.cuke > 0) { const up = Math.sin(k.cuke * Math.PI * 6); want[0] = [-1.0 - Math.max(0, up) * 0.3, 0.5]; want[1] = [-1.0 - Math.max(0, -up) * 0.3, 0.5]; if (chomp > 0) want[near] = [-1.9, -0.25]; }
+      if (k.firing) want[near] = [-1.45, 0.25];
+      else if (k.charge > 0) want[near] = [-0.1, lerp(0.38, 2.85, k.charge)];
+      if (air > 0.5) want.forEach((a, i) => { a[0] = 0; a[1] = 2.5 + Math.sin(k.t * 9 + i * 2) * 0.25 * loop; });
+      arms.forEach((arm, i) => {
+        S.arms[i][0] = ease(S.arms[i][0], want[i][0], 16); S.arms[i][1] = ease(S.arms[i][1], want[i][1], 16);
+        arm.rotation.set(S.arms[i][0], 0, out(i) * S.arms[i][1]); arm.scale.setScalar(1 - 0.8 * tuck);
+      });
+      legs.forEach((leg, i) => {
+        const dangle = air * Math.sin(k.t * 5 + i * 2) * 0.35 * loop;
+        leg.rotation.set(lerp((i ? -1 : 1) * swing * 0.7 + dangle, -1.4, sit) + joy * 0.25 * (1 - sit), 0, i === near ? out(i) * lift * 2.0 : out(i) * joy * 0.2);
+        leg.scale.setScalar(1 - 0.7 * tuck); leg.position.y = 0.36 - sit * 0.12;
+      });
+
+      // The dish is the gauge: the water sinks as thirst rises, stays level as the head tips, and the leaves wilt.
+      const level = clamp(1 - k.dry * 0.94, 0.05, 1);
+      water.position.y = lerp(0.062, 0.135, level); water.scale.set(lerp(0.4, 1, level), 1, lerp(0.4, 1, level));
+      water.rotation.set(-clamp(torso.rotation.x + S.head[0] + 0.1, -0.28, 0.28), 0, -clamp(torso.rotation.z + S.head[2], -0.28, 0.28) + swing * 0.06);
+      dishGlow.material.opacity = 0.2 + 0.8 * level; pad.visible = sit > 0.5; pad.scale.setScalar(sit);
+      leaves.forEach((entry, i) => { entry.leaf.rotation.z = entry.rest - k.dry * 0.36 + cheer * 0.2 + Math.sin(k.t * 2.6 + i * 1.7) * 0.03 * loop; });
+      paintSkin(Math.round(k.dry * 0.8 * 20) / 20);
+      rings.forEach((ring, i) => {
+        const source = k.pat >= 0 ? k.pat : fount > 0 ? (k.fount * 4) % 1 : drinking && k.drink < 0.6 ? (k.drink * 5) % 1 : -1, age = clamp(source * 1.5 - i * 0.4, 0, 1);
+        ring.visible = source >= 0 && age > 0 && age < 1; ring.scale.set(0.08 + age * 0.3, 1 - age, 0.08 + age * 0.3);
+      });
+
+      // Props, in the body's own space so they turn with it.
+      let used = 0;
+      const drop = (x, y, z, scale) => { if (used < drops.length && scale > 0.004) { const d = drops[used++]; d.visible = true; d.position.set(x, y, z); d.scale.setScalar(scale); } };
+      const top = 2.22 + torso.position.y;
+      if (k.bow > 0.45 && k.bow < 0.95) { const q = (k.bow - 0.45) / 0.5; drop(0, 1.95 - q * q * 1.85, 1.0 + q * 0.15, 0.22 * (1 - q * q * 0.6)); }
+      if (air > 0.5 && loop) for (let i = 0; i < 2; i++) { const q = (k.t * 1.3 + i * 0.5) % 1; drop((i ? -0.46 : 0.5) * (1 + q * 0.4), top - q * q * 0.9, 0.1, 0.2 * (1 - q)); }
+      if (k.dry > 0.55 && !k.asleep && tuck < 0.5 && !drinking) { const q = loop ? (k.t * 0.6) % 1 : 0.4; drop(out(near) * 0.74, 1.78 - q * 0.42, 0.34, 0.14 * (1 - q)); }
+      if (fount > 0) for (let i = 0; i < 5; i++) { const q = (k.fount * 4 + i / 5) % 1, a = i * 1.26 + 0.4; drop(Math.cos(a) * 0.55 * q, top + q * (1 - q) * 3.4, 0.02 + Math.sin(a) * 0.55 * q, 0.34 * Math.sin(q * Math.PI) * fount); }
+      if (drinking && k.drink > 0.16 && k.drink < 0.62) { const q = (k.drink - 0.16) / 0.46; for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.3; drop(Math.cos(a) * 0.75 * q, top + q * (1 - q) * 2.6, 0.02 + Math.sin(a) * 0.75 * q, 0.3 * (1 - q)); } }
+      for (let i = used; i < drops.length; i++) drops[i].visible = false;
+      // The reminder: the last drop hangs over the empty dish and bobs, and the imp keeps looking up at it.
+      askDrop.visible = asking > 0;
+      if (askDrop.visible) { askDrop.position.set(0, top + 0.56 + Math.sin(k.t * 3.9) * 0.07 * loop, 0.02); askDrop.scale.setScalar(0.3 + 0.12 * k.dry); askDrop.rotation.y = -root.rotation.y; }
+      // A drink pours in from above, the dish brims over, and it whirls round once.
+      stream.visible = drinking && k.drink < 0.42;
+      if (stream.visible) { const low = lerp(3.3, top - 0.08, smooth01(k.drink / 0.16)), high = lerp(3.3, top - 0.08, smooth01((k.drink - 0.26) / 0.16)); stream.position.set(0, low, 0.02); stream.scale.set(1, Math.max(0.001, high - low), 1); }
+      orb.visible = k.charge > 0.3 && tuck < 0.5;
+      if (orb.visible) { orb.position.set(out(near) * 0.74, 2.5 + torso.position.y, 0.1); orb.scale.setScalar(0.1 + 0.14 * k.charge); orb.rotation.y = -root.rotation.y; }
+      cuke.visible = k.cuke > 0;
+      if (cuke.visible) {
+        const a = k.cuke * Math.PI * 3.75, fade = Math.min(1, k.cuke * 8) * (1 - smooth01(chomp));
+        cuke.position.set(lerp(Math.cos(a) * 0.72, 0, smooth01(chomp * 3)), lerp(1.25 + Math.abs(Math.sin(a)) * 1.25, 1.38, smooth01(chomp * 3)), lerp(0.75, 1.0, smooth01(chomp * 3)));
+        cuke.rotation.z = Math.sin(a) * 0.9 * (1 - smooth01(chomp * 3)); cuke.scale.setScalar(Math.max(0.001, fade * 1.6));
+      }
+      puffs.forEach((puff, i) => {
+        puff.visible = k.stomp > 0.55;
+        if (puff.visible) { const q = (k.stomp - 0.55) / 0.45; puff.position.set(out(i) * (0.45 + q * 0.55), 0.1 + q * 0.14, 0.25); puff.scale.setScalar((0.1 + q * 0.16) * (1 - q * q)); }
+      });
+      contact.visible = air < 0.5; contact.scale.setScalar(1 - Math.min(0.4, root.position.y * 2));
+    }
+
+    return {
+      canvas: view,
+      // Renders one frame at the size the pet is drawn, and reports where the ground and the beak landed in it.
+      render(k, pixels) {
+        const wanted = clamp(Math.round(pixels * VIEW), 64, 900);
+        if (Math.abs(wanted - size) > 2 || view.width !== size) {
+          size = wanted; renderer.setSize(size, size, false);
+          const spot = (y) => { anchor.set(0, y, 0).project(camera); return { x: (anchor.x * 0.5 + 0.5) * size, y: (0.5 - anchor.y * 0.5) * size }; };
+          ground = spot(0); perUnit = ground.y - spot(1).y;
+        }
+        pose(k);
+        renderer.render(scene, camera);
+        head.localToWorld(anchor.set(0, 0.36, 1.04)).project(camera);
+        return { ground, perUnit, mouth: { x: ((anchor.x * 0.5 + 0.5) * size - ground.x) / perUnit, y: ((0.5 - anchor.y * 0.5) * size - ground.y) / perUnit } };
+      },
+    };
+  }
+
+  function drawKappa3D(model) {
+    const pose = kappaPose(petR());
+    updatePetGaze(petR(), pose);
+    stageBody({ shadow: false }, (r, t) => {
+      const s = petFace(t), drinking = water.drinkT > 0;
+      const dt = t > kappa3d.t ? Math.min(0.25, t - kappa3d.t) : 0.05;
+      kappa3d.t = t;
+      const frame = model.render({
+        t, dt, f: pose.f, still: reduceMotion ? 0 : 1, angle: pose.angle - (state.asleep ? 0.2 : 0), tilt: idleGesture.tilt,
+        open: s.open, gape: s.gape, wink: s.wink, lift: s.lift, happy: pet.happy > 0, surprise: pet.surprise > 0, gazeX: petGaze.x, gazeY: petGaze.y,
+        dry: s.thirst, asking: water.on && !state.asleep && state.thirst >= WATER_SHOW, drink: drinking ? 1 - water.drinkT / WATER_DRINK_S : -1,
+        asleep: s.asleep, walking: pet.walking && !s.asleep, stride: pet.stride || 0, air: s.air, charge: s.charge, firing: s.firing,
+        pat: pet.reactionT > 0 && pet.reaction !== 'alert' ? 1 - pet.reactionT / PET_REACT_T : -1,
+        bow: actPhase('bow'), cuke: actPhase('cuke'), hide: actPhase('hide'), stomp: actPhase('stomp'), top: actPhase('top'), fount: actPhase('fount'),
+      }, KAPPA_UNIT * r * (canvas.width / W));
+      const scale = KAPPA_UNIT * r / frame.perUnit;
+      kappa3d.mouth = { x: frame.mouth.x * KAPPA_UNIT, y: frame.mouth.y * KAPPA_UNIT };
+      ctx.drawImage(model.canvas, -frame.ground.x * scale, -frame.ground.y * scale, model.canvas.width * scale, model.canvas.height * scale);
+      if (s.asleep) { ctx.scale(pose.f * r, r); drawPetZs(0.7, -1.9, t, pose.f, kappaShape, KAPPA.dish); }
+    });
+  }
+  function drawKappa() {
+    const model = kappaModel();
+    if (model) drawKappa3D(model); else drawKappaFlat();
+  }
+  // ---------------------------------------------------------------- Wukong in 3D
+  // The monkey king as a lit, jointed figure on his cloud. drawWukongFlat() below is the fallback.
+  const WUKONG_UNIT = 0.85;   // one model unit, in body radii
+  const wukong3d = { model: null, failed: false, tip: null, t: 0 };
+  function wukongModel() {
+    if (wukong3d.model || wukong3d.failed) return wukong3d.model;
+    try {
+      const T = petThree();
+      if (!T) throw new Error('three.js is not bundled into this page');
+      wukong3d.model = buildWukong3D(T);
+    } catch (error) {
+      wukong3d.failed = true;
+      console.warn('Wukong falls back to its flat drawing:', error.message);
+    }
+    return wukong3d.model;
+  }
+
+  function buildWukong3D(T) {
+    const { view, renderer, env } = petStage3D(T);
+    const scene = new T.Scene();
+    scene.environment = env; scene.environmentIntensity = 0.6;
+    const light = (color, power, x, y, z) => { const l = new T.DirectionalLight(color, power); l.position.set(x, y, z); scene.add(l); };
+    light('#ffe9c8', 2.6, -3, 5, 4);      // warm key
+    light('#8fc4ff', 3.2, 3.5, 3, -3.5);  // cool rim, so the fur and plumes separate from a dark desktop
+    light('#ffd9a0', 0.7, 2, -1.5, 3);    // the lit cloud bouncing back up
+    scene.add(new T.HemisphereLight('#dfe9ff', '#ffdca8', 0.6));
+    const camera = new T.PerspectiveCamera(20, 1, 0.1, 60), AIM = new T.Vector3(0, 1.72, 0);
+    camera.position.set(0, 2.7, 21); camera.lookAt(AIM); camera.updateMatrixWorld();
+    const VIEW = 2 * camera.position.distanceTo(AIM) * Math.tan(10 * Math.PI / 180);   // model units the frame shows
+
+    const rnd = (i) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    const canvasOf = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+    const paint = (w, h, rx, ry, draw) => { const [c, g] = canvasOf(w, h); draw(g); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); return t; };
+    const furTex = paint(128, 128, 2, 2, (g) => {
+      g.fillStyle = '#8b5226'; g.fillRect(0, 0, 128, 128); g.lineWidth = 1.3;
+      for (let i = 0; i < 900; i++) {
+        const x = rnd(i) * 128, y = rnd(i + 0.5) * 128, n = rnd(i + 0.25);
+        g.strokeStyle = n < 0.5 ? 'rgba(232,166,90,.55)' : 'rgba(52,25,10,.55)';
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd(i + 0.7) - 0.5) * 5, y + 8 + n * 9); g.stroke();
+      }
+    });
+    const scaleTex = paint(128, 128, 7, 3, (g) => {   // lamellar armour: overlapping rows of small plates
+      g.fillStyle = '#1d2430'; g.fillRect(0, 0, 128, 128);
+      for (let row = 0; row < 5; row++) for (let col = -1; col < 4; col++) {
+        const x = col * 32 + (row % 2) * 16, y = row * 32 - 8, shade = g.createLinearGradient(0, y, 0, y + 34);
+        shade.addColorStop(0, '#6f7d93'); shade.addColorStop(0.5, '#3a4558'); shade.addColorStop(1, '#161b25');
+        g.fillStyle = shade; g.beginPath(); g.roundRect(x + 1.5, y, 29, 34, [3, 3, 14, 14]); g.fill();
+        g.fillStyle = '#d9a444'; g.beginPath(); g.arc(x + 16, y + 7, 2.4, 0, 7); g.fill();
+      }
+    });
+    const plumeTex = paint(32, 128, 1, 1, (g) => {
+      g.fillStyle = '#b4572a'; g.fillRect(0, 0, 32, 128);
+      for (let y = 6; y < 128; y += 20) { g.fillStyle = '#24130c'; g.fillRect(0, y, 32, 7); g.fillStyle = '#f1cf96'; g.fillRect(0, y + 7, 32, 3); }
+      g.fillStyle = 'rgba(255,236,200,.7)'; g.fillRect(15, 0, 2, 128);
+    });
+    const peachTex = paint(64, 64, 1, 1, (g) => {   // cream at the base, blushing to deep pink at the tip
+      const blush = g.createLinearGradient(0, 0, 0, 64); blush.addColorStop(0, '#dc1f4c'); blush.addColorStop(0.55, '#ff6a78'); blush.addColorStop(1, '#ffd486');
+      g.fillStyle = blush; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(176,30,66,.4)'; g.fillRect(14, 0, 3, 64);
+    });
+
+    const mat = (color, o = {}) => new T.MeshPhysicalMaterial({ color, roughness: 0.6, metalness: 0, ...o });
+    const flat = (color, o = {}) => new T.MeshBasicMaterial({ color, ...o });
+    const M = {
+      fur: mat('#c9966c', { map: furTex, bumpMap: furTex, bumpScale: 0.7, roughness: 0.85, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new T.Color('#ffc078') }),
+      mane: mat('#6b3513', { roughness: 0.8, sheen: 0.6, sheenRoughness: 0.4, sheenColor: new T.Color('#f0a860') }),
+      // The opera face: pale cream skin with a red mask round the eyes, so it reads against the fur at pet size.
+      skin: mat('#f7d3b0', { roughness: 0.55, sheen: 0.5, sheenColor: new T.Color('#ffd2c2') }),
+      muzzle: mat('#fde2c6', { roughness: 0.5 }), lid: mat('#c9644c', { roughness: 0.55 }), mask: mat('#b8231a', { roughness: 0.5 }),
+      gold: mat('#e3a53c', { metalness: 1, roughness: 0.28 }),
+      steel: mat('#ffffff', { map: scaleTex, bumpMap: scaleTex, bumpScale: 1.4, metalness: 0.75, roughness: 0.4 }),
+      cloth: mat('#b5231b', { roughness: 0.7, sheen: 1, sheenRoughness: 0.35, sheenColor: new T.Color('#ff9072'), side: 2 }),
+      boot: mat('#191d29', { roughness: 0.38, clearcoat: 0.6 }),
+      staff: mat('#3d1411', { roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.2 }),
+      eye: mat('#fff3d6', { roughness: 0.15, clearcoat: 1 }), tooth: mat('#fff6e2', { roughness: 0.3 }),
+      iris: flat('#ffb21c'), ink: flat('#190c07'), glint: flat('#ffffff'),
+      cloud: mat('#fff1d6', { roughness: 1, emissive: new T.Color('#ffcf8a'), emissiveIntensity: 0.22 }),
+      cloudBack: mat('#dfe3f5', { roughness: 1, emissive: new T.Color('#9fb4e8'), emissiveIntensity: 0.1 }),
+      cloudUnder: mat('#aab3d2', { roughness: 1 }),
+      plume: mat('#ffffff', { map: plumeTex, roughness: 0.55, sheen: 1, sheenColor: new T.Color('#ffb080') }),
+      gourd: mat('#cf8a30', { roughness: 0.32, clearcoat: 0.8 }),
+      peach: mat('#ffffff', { map: peachTex, roughness: 0.5, sheen: 0.3, sheenColor: new T.Color('#fff0c0') }), leaf: mat('#5cb43f', { roughness: 0.5 }),
+      ask: flat(WATER_BLUE, { toneMapped: false }),   // unlit: every pet's reminder is this one blue
+      puff: flat('#fff6e2', { transparent: true, opacity: 0.85, toneMapped: false }),
+    };
+    // Each cloud layer runs from its wet colour to its parched one, so the whole cloud is the thirst gauge.
+    const CLOUDS = [[M.cloud, '#fff4dc', '#9d978f', 0.22], [M.cloudBack, '#dfe3f5', '#7f7c7a', 0.1], [M.cloudUnder, '#aab3d2', '#605f66', 0]]
+      .map(([material, wet, parched, glow]) => ({ material, wet: new T.Color(wet), parched: new T.Color(parched), glow }));
+
+    const mesh = (geometry, material, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx) => { const o = new T.Mesh(geometry, material); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o; };
+    const ball = new T.SphereGeometry(1, 24, 16), bead = new T.SphereGeometry(1, 10, 8);
+    const cap = (radius, length) => { const g = new T.CapsuleGeometry(radius, length, 4, 12); g.translate(0, -length / 2, 0); return g; };   // hangs from its joint
+    const lathe = (points, segments, samples = 14) => new T.LatheGeometry(new T.SplineCurve(points.map(([radius, y]) => new T.Vector2(radius, y))).getPoints(samples), segments);
+    const spike = new T.ConeGeometry(1, 1, 6); spike.translate(0, 0.5, 0); spike.rotateX(Math.PI / 2);   // a fur tuft that points along +z
+    const out = (i) => (i ? 1 : -1);
+    // A row of links, each hinged on the one before, for anything that trails: tail, plumes, scarf.
+    const chain = (parent, x, y, z, count, length, make) => {
+      const links = []; let at = parent;
+      for (let i = 0; i < count; i++) { const link = new T.Group(); if (i) link.position.y = length; else link.position.set(x, y, z); link.add(make(i, i / (count - 1))); at.add(link); at = link; links.push(link); }
+      return links;
+    };
+    const limb = (parent, x, y, z, r1, l1, r2, l2, m1, m2) => {
+      const a = new T.Group(), b = new T.Group(); a.position.set(x, y, z); b.position.y = -l1;
+      a.add(mesh(cap(r1, l1), m1), b); b.add(mesh(cap(r2, l2), m2)); parent.add(a); return { a, b };
+    };
+
+    const FEET = 0.5, HIP = 1.62, PIVOT = 1.9, LEN = 2.6, HEAD = 1.2;   // a big head, so the face survives at pet size
+    const root = new T.Group(), body = new T.Group(), hips = new T.Group(), spine = new T.Group(), head = new T.Group(), fx = new T.Group(), cloud = new T.Group();
+    scene.add(cloud, root, fx); root.add(body); body.add(hips); hips.add(spine); spine.add(head);
+    body.position.y = PIVOT; spine.position.y = 0.04; head.position.set(0, 0.9, 0.02); head.scale.setScalar(HEAD);
+
+    // Hips: red trousers, a skirt of armour plates over red cloth, the sash and the tail.
+    const legs = [0, 1].map((i) => {
+      const leg = limb(hips, out(i) * 0.2, -0.04, 0, 0.16, 0.46, 0.12, 0.42, M.cloth, M.steel);
+      leg.b.add(mesh(new T.TorusGeometry(0.125, 0.03, 8, 16), M.gold, 0, -0.05, 0), mesh(ball, M.boot, 0, -0.52, 0.07, 0.13, 0.1, 0.23), mesh(new T.TorusGeometry(0.125, 0.025, 8, 16), M.gold, 0, -0.44, 0));
+      leg.b.children.forEach((part) => { if (part.geometry.type === 'TorusGeometry') part.rotation.x = Math.PI / 2; });
+      return leg;
+    });
+    hips.add(mesh(lathe([[0.31, 0.08], [0.35, -0.1], [0.46, -0.4]], 20), M.cloth, 0, 0, 0, 1, 1, 0.86), mesh(ball, M.cloth, 0, 0.02, 0, 0.3, 0.16, 0.25));
+    for (let i = 0; i < 5; i++) { const a = [-1.9, -0.85, 0.85, 1.9, Math.PI][i], plate = mesh(ball, M.steel, Math.sin(a) * 0.37, -0.16, Math.cos(a) * 0.32, 0.17, 0.2, 0.045); plate.rotation.y = a; plate.rotation.order = 'YXZ'; plate.rotation.x = -0.22; hips.add(plate); }
+    hips.add(mesh(ball, M.cloth, -0.07, -0.2, 0.35, 0.06, 0.2, 0.025), mesh(ball, M.cloth, 0.07, -0.24, 0.35, 0.06, 0.24, 0.025), mesh(ball, M.gold, 0, 0.03, 0.31, 0.085, 0.085, 0.04));
+    const tail = chain(hips, 0, 0.02, -0.22, 9, 0.19, (i, q) => mesh(ball, i === 8 ? M.mane : M.fur, 0, 0.095, 0, 0.062 - 0.03 * q, 0.115, 0.062 - 0.03 * q));
+
+    // Chest: fur under a lamellar cuirass with gold rims, pauldrons, and the red scarf.
+    const chest = new T.Group(); chest.scale.z = 0.84; spine.add(chest);
+    chest.add(mesh(lathe([[0.24, 0], [0.27, 0.2], [0.4, 0.52], [0.34, 0.72], [0.13, 0.86]], 20), M.fur), mesh(lathe([[0.275, 0.0], [0.29, 0.16], [0.4, 0.42], [0.44, 0.55], [0.4, 0.66]], 24), M.steel));
+    for (const [y, radius, tube] of [[0.01, 0.285, 0.045], [0.66, 0.395, 0.03]]) { const rim = mesh(new T.TorusGeometry(radius, tube, 8, 28), M.gold, 0, y, 0); rim.rotation.x = Math.PI / 2; chest.add(rim); }
+    chest.add(mesh(ball, M.gold, 0, 0.44, 0.41, 0.12, 0.12, 0.04), mesh(ball, M.cloth, 0, 0.44, 0.435, 0.05, 0.05, 0.03));
+    for (const i of [0, 1]) { const pad = new T.Group(); pad.position.set(out(i) * 0.49, 0.72, 0); pad.rotation.z = out(i) * -0.45; pad.add(mesh(ball, M.gold, 0, 0.02, 0, 0.2, 0.13, 0.21), mesh(ball, M.steel, 0, -0.07, 0, 0.23, 0.11, 0.24)); spine.add(pad); }
+    const arms = [0, 1].map((i) => {
+      const arm = limb(spine, out(i) * 0.47, 0.66, 0, 0.115, 0.38, 0.1, 0.34, M.fur, M.fur), hand = new T.Group();
+      arm.b.add(mesh(new T.CylinderGeometry(0.118, 0.105, 0.2, 14), M.gold, 0, -0.2, 0), hand); hand.position.y = -0.4; hand.add(mesh(ball, M.fur, 0, 0, 0, 0.1, 0.11, 0.1));
+      return { ...arm, hand };
+    });
+    const scarfRing = mesh(new T.TorusGeometry(0.2, 0.075, 8, 20), M.cloth, 0, 0.84, 0, 1, 1, 0.8); scarfRing.rotation.x = Math.PI / 2; spine.add(scarfRing);
+    const scarf = [0, 1].map((i) => chain(spine, out(i) * 0.09, 0.84, -0.17, 6, 0.24, (n, q) => mesh(ball, M.cloth, 0, 0.12, 0, 0.13 - 0.05 * q, 0.14, 0.018)));
+
+    // Head: a fur skull, the bare heart-shaped face, a muzzle that opens, and the ruff around it.
+    head.add(mesh(ball, M.fur, 0, 0.36, 0, 0.37, 0.38, 0.36));
+    for (const i of [0, 1]) head.add(mesh(ball, M.skin, out(i) * 0.13, 0.42, 0.2, 0.195, 0.185, 0.16), mesh(ball, M.skin, out(i) * 0.38, 0.38, 0.02, 0.045, 0.1, 0.08));
+    head.add(mesh(ball, M.skin, 0, 0.29, 0.22, 0.21, 0.17, 0.16), mesh(ball, M.muzzle, 0, 0.25, 0.3, 0.2, 0.145, 0.175), mesh(ball, M.skin, 0, 0.335, 0.4, 0.055, 0.07, 0.07));
+    for (const i of [0, 1]) head.add(mesh(bead, M.ink, out(i) * 0.03, 0.3, 0.462, 0.014, 0.01, 0.01));
+    const jaw = new T.Group(); jaw.position.set(0, 0.2, 0.22); jaw.add(mesh(ball, M.muzzle, 0, -0.035, 0.1, 0.15, 0.07, 0.14)); head.add(jaw, mesh(ball, M.ink, 0, 0.185, 0.33, 0.13, 0.04, 0.11));
+    for (const i of [0, 1]) { const fang = mesh(new T.ConeGeometry(0.02, 0.06, 8), M.tooth, out(i) * 0.075, 0.165, 0.41); fang.rotation.x = Math.PI; head.add(fang); }
+    const BROW = 0.535;
+    const eyes = [0, 1].map((i) => {
+      const eye = new T.Group(), look = new T.Group(), lid = mesh(new T.SphereGeometry(1.1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.lid, 0, 0, 0, 0.077);
+      eye.position.set(out(i) * 0.14, 0.425, 0.33); eye.scale.setScalar(1.3);
+      look.add(mesh(bead, M.ink, 0, 0, 0.018, 0.066), mesh(bead, M.iris, 0, 0, 0.03, 0.058), mesh(bead, M.ink, 0, 0, 0.066, 0.028), mesh(bead, M.glint, -0.02, 0.022, 0.086, 0.013));
+      eye.add(mesh(ball, M.eye, 0, 0, 0, 0.075), look, lid, mesh(ball, M.mask, 0, 0, -0.022, 0.122, 0.108, 0.06)); head.add(eye);
+      const brow = mesh(ball, M.mane, out(i) * 0.14, BROW, 0.38, 0.12, 0.034, 0.055); head.add(brow);
+      return { look, lid, brow };
+    });
+    for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 16; i++) {
+      const a = (i + ring * 0.5) / 16 * Math.PI * 2, side = Math.abs(Math.sin(a)), below = Math.cos(a) < -0.75;
+      const tuft = mesh(spike, M.mane, Math.sin(a) * (0.3 - ring * 0.02), 0.36 + Math.cos(a) * (0.31 - ring * 0.02), 0.1 - ring * 0.13, 0.085 + ring * 0.02, 0.085 + ring * 0.02, (below ? 0.1 : 0.1 + side * 0.17) * (1 + ring * 0.2));
+      tuft.lookAt(tuft.position.x + Math.sin(a), tuft.position.y + Math.cos(a) * 0.9, tuft.position.z - 0.9 - ring * 0.6); head.add(tuft);
+    }
+    const band = mesh(new T.TorusGeometry(0.352, 0.024, 8, 36), M.gold, 0, 0.55, 0.0, 1, 1, 0.98); band.rotation.x = Math.PI / 2 + 0.12; head.add(band);
+    for (const i of [0, 1]) head.add(mesh(new T.TorusGeometry(0.036, 0.016, 6, 14), M.gold, out(i) * 0.042, 0.535, 0.365));
+    head.add(mesh(ball, M.gold, 0, 0.75, -0.05, 0.1, 0.07, 0.1), mesh(bead, M.cloth, 0, 0.84, -0.05, 0.05));
+    const plumes = [0, 1].map((i) => chain(head, out(i) * 0.07, 0.77, -0.07, 8, 0.25, (n, q) => mesh(ball, M.plume, 0, 0.125, 0, 0.06 - 0.04 * q, 0.14, 0.012)));
+    for (const plume of plumes) plume[0].scale.setScalar(1 / HEAD);   // the plumes keep their length, or the twirl outgrows the window
+
+    // The staff: lacquered iron with gold-banded ends. It hangs on the right hand and is aimed in world space.
+    const staffPivot = new T.Group(), staffBody = new T.Group(), shaft = mesh(new T.CylinderGeometry(0.046, 0.046, 1, 14), M.staff);
+    const ends = [-1, 1].map((s) => { const end = new T.Group(); end.add(mesh(new T.CylinderGeometry(0.064, 0.064, 0.22, 14), M.gold), mesh(new T.CylinderGeometry(0.056, 0.056, 0.035, 14), M.gold, 0, -s * 0.2, 0), mesh(bead, M.gold, 0, s * 0.11, 0, 0.064, 0.03, 0.064)); staffBody.add(end); return end; });
+    staffBody.add(shaft); staffPivot.add(staffBody); arms[1].hand.add(staffPivot);
+
+    // Props: the water gourd (on the hip, or in the free hand), a peach, three tiny copies, puffs, and the cloud.
+    const gourdGeo = lathe([[0, -0.3], [0.17, -0.26], [0.2, -0.1], [0.1, 0.03], [0.13, 0.14], [0.08, 0.24], [0.04, 0.27], [0.04, 0.34]], 16, 24);
+    const gourdOf = () => { const g = new T.Group(), cord = mesh(new T.TorusGeometry(0.105, 0.018, 6, 14), M.cloth, 0, 0.03, 0); cord.rotation.x = Math.PI / 2; g.add(mesh(gourdGeo, M.gourd), cord); return g; };
+    const hipGourd = gourdOf(), handGourd = gourdOf(); hipGourd.position.set(-0.4, -0.14, 0.12); hipGourd.rotation.z = 0.3; hipGourd.scale.setScalar(0.72); hips.add(hipGourd);
+    handGourd.position.set(0, -0.06, 0.1); handGourd.scale.setScalar(0.85); arms[0].hand.add(handGourd);
+    // A peach of immortality: fat, pointed, held tip up whatever the hand does.
+    const peach = new T.Group(); peach.add(mesh(lathe([[0, -0.2], [0.17, -0.17], [0.26, -0.02], [0.22, 0.13], [0.1, 0.25], [0, 0.33]], 18, 20), M.peach));
+    for (const i of [0, 1]) { const leaf = mesh(ball, M.leaf, out(i) * 0.2, -0.17, 0.02, 0.17, 0.03, 0.08); leaf.rotation.z = out(i) * 0.45; peach.add(leaf); }
+    peach.position.set(0, -0.14, 0.16); arms[0].hand.add(peach);
+    const glowOf = (color, alpha) => {
+      const [c, g] = canvasOf(64), fade = g.createRadialGradient(32, 32, 0, 32, 32, 32); fade.addColorStop(0, `rgba(${hexRgb(color).join(',')},${alpha})`); fade.addColorStop(1, `rgba(${hexRgb(color).join(',')},0)`);
+      g.fillStyle = fade; g.fillRect(0, 0, 64, 64);
+      return new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), blending: T.AdditiveBlending, depthWrite: false }));
+    };
+    const askDrop = new T.Group(), askGlow = glowOf('#5abeff', 0.5); askGlow.scale.setScalar(2.6); askGlow.position.z = -0.6;
+    askDrop.add(mesh(lathe([[0, -0.5], [0.3, -0.42], [0.42, -0.1], [0.3, 0.25], [0.1, 0.62], [0, 0.8]], 12, 12), M.ask), mesh(bead, M.glint, -0.16, 0.02, 0.33, 0.07), askGlow); fx.add(askDrop);
+    const eyeGlow = glowOf('#ffb21c', 0.55); eyeGlow.position.set(0, 0.42, 0.42); head.add(eyeGlow);
+    const minis = [0, 1, 2].map(() => {
+      const mini = new T.Group(), ring = mesh(new T.TorusGeometry(0.105, 0.014, 6, 16), M.gold, 0, 0.38, 0); ring.rotation.x = Math.PI / 2;
+      mini.add(mesh(ball, M.cloth, 0, 0.13, 0, 0.09, 0.13, 0.08), mesh(ball, M.fur, 0, 0.33, 0, 0.115), mesh(ball, M.muzzle, 0, 0.31, 0.075, 0.075, 0.065, 0.055), ring);
+      for (const i of [0, 1]) mini.add(mesh(bead, M.ink, out(i) * 0.035, 0.345, 0.11, 0.014));
+      fx.add(mini); return mini;
+    });
+    const puffs = [0, 1, 2, 3, 4, 5].map(() => { const puff = mesh(bead, M.puff); fx.add(puff); return puff; });
+    // The cloud, back to front: a shaded underside, tall cool billows behind his legs, a bright front row, a curl at each end.
+    const lump = (material, x, y, z, radius, flat = 0.8) => cloud.add(mesh(ball, material, x, y, z, radius, radius * flat, radius));
+    for (let i = 0; i < 7; i++) lump(M.cloudUnder, (i / 6 - 0.5) * 2.3, 0.14, 0.05, 0.34 + rnd(i + 2) * 0.08, 0.5);
+    for (let i = 0; i < 6; i++) { const x = (i / 5 - 0.5) * 1.9, edge = 1 - Math.abs(x) / 1.1; lump(M.cloudBack, x + (rnd(i + 7) - 0.5) * 0.15, 0.36 + edge * 0.16 + rnd(i + 1) * 0.08, -0.42, 0.26 + edge * 0.12, 0.9); }
+    for (let i = 0; i < 8; i++) { const x = (i / 7 - 0.5) * 2.2, edge = 1 - Math.abs(x) / 1.2; lump(M.cloud, x, 0.25 + edge * 0.04, 0, 0.2 + rnd(i + 5) * 0.06 + edge * 0.06); }
+    for (let i = 0; i < 9; i++) { const x = (i / 8 - 0.5) * 2.5, edge = 1 - Math.abs(x) / 1.3; lump(M.cloud, x + (rnd(i + 3) - 0.5) * 0.1, 0.22 + edge * 0.05, 0.32, 0.17 + rnd(i + 9) * 0.07 + edge * 0.07); }
+    for (const side of [-1, 1]) for (let i = 0; i < 8; i++) { const q = i / 7, a = -1.6 + q * 5.2, coil = 0.25 * (1 - q * 0.8); lump(M.cloud, side * (1.42 + Math.cos(a) * coil), 0.42 + Math.sin(a) * coil, 0.15, 0.17 * (1 - q * 0.7), 1); }
+
+    const S = { yaw: 0.6, air: 0, len: 1, j: {}, staff: root.quaternion.clone() }, J = {};
+    const qa = root.quaternion.clone(), qb = root.quaternion.clone(), turn = root.rotation.clone(), at = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
+    const hump = (p) => smooth01(Math.min(1, p * 6, (1 - p) * 6));
+    let size = 0, ground = { x: 0, y: 0 }, perUnit = 1;
+
+    // Everything is driven by continuous inputs, so poses blend instead of switching.
+    function pose(k) {
+      const ease = (from, to, rate) => from + (to - from) * Math.min(1, k.dt * rate), loop = k.still, t = k.t, f = k.f;
+      const drinking = k.drink >= 0, sip = drinking && k.drink < 0.62 ? hump(k.drink / 0.62) : 0, cheer = drinking && k.drink >= 0.62 ? Math.sin((k.drink - 0.62) / 0.38 * Math.PI) : 0;
+      const asking = k.asking && !drinking ? 1 : 0, rattle = asking && (t % 3.6) < 0.9 ? Math.sin(t * 24) * loop : 0;
+      const pat = k.pat >= 0 ? petHump(k.pat) : 0, twirl = hump(k.twirl), grow = hump(k.grow), laugh = hump(k.laugh), eat = hump(k.peach);
+      const pluck = k.clones > 0 && k.clones < 0.3 ? hump(k.clones / 0.3) : 0, blow = k.clones >= 0.3 && k.clones < 0.45 ? hump((k.clones - 0.3) / 0.15) : 0;
+      const flip = k.flip > 0 ? smooth01(clamp((k.flip - 0.18) / 0.6, 0, 1)) : 0, tuck = k.flip > 0 ? hump(k.flip) : 0;
+      const attack = k.charge > 0 || k.firing, sleep = k.asleep ? 1 : 0, air = k.air ? 1 : 0, walk = k.walking && !air ? 1 : 0, joy = Math.max(k.happy ? 1 : 0, cheer), dry = k.dry;
+      const acting = Math.max(twirl, grow, laugh, eat, pluck, blow, tuck, sip, asking, pat, sleep, air, attack ? 1 : 0, joy);
+      const lookout = k.lift * (1 - acting);
+
+      // Rest: weight on the back leg, staff planted, free hand loose.
+      Object.assign(J, { hipY: HIP, lean: 0.05, roll: 0, hx: 0, hz: 0, a0x: 0.15, a0z: 0.26, a0e: 0.5, a1x: 0.75, a1z: 0.5, a1e: 1.05,
+        l0x: 0.24, l0z: 0.12, l0k: 0.32, l1x: -0.14, l1z: 0.15, l1k: 0.2, jaw: 0, lid: 0.12, brow: 0, tail: 0.34, plume: 0.2,
+        sx: 0, sz: 0, slide: 0, plant: 1, len: 1, world: 0 });
+      if (dry) Object.assign(J, { lean: 0.05 + 0.2 * dry, hx: 0.22 * dry, jaw: 0.3 * dry, plume: 0.2 + 0.4 * dry, tail: 0.34 - 0.2 * dry, a0z: 0.2 });
+      if (lookout) Object.assign(J, { a0x: 0.15 + 1.9 * lookout, a0z: 0.26 - 0.4 * lookout, a0e: 0.5 + 1.55 * lookout, lean: 0.05 + 0.2 * lookout, brow: 0.6 * lookout });
+      if (walk) Object.assign(J, { hipY: HIP - 0.14, lean: 0.34, l0x: 0.6, l0k: 0.8, l1x: -0.3, l1k: 0.62, a0x: -0.5, a0z: 0.5, a0e: 0.4, a1x: 0.25, a1z: 0.3, a1e: 1.2, plant: 0, sx: 1.3, slide: 0.35, plume: 0.75, tail: 0.18, hx: -0.2 });
+      if (asking) Object.assign(J, { a0x: 1.45, a0z: 0.35, a0e: 1.0, hz: -0.15 });
+      if (sip) Object.assign(J, { a0x: 0.15 + 1.6 * sip, a0z: 0.26 - 0.36 * sip, a0e: 0.5 + 1.65 * sip, hx: -0.45 * sip, jaw: 0.3 * sip, lid: 0.32 + 0.8 * sip });
+      if (pat) Object.assign(J, { hz: 0.3 * pat, hx: -0.08, lid: 0.32 + 0.95 * pat, jaw: 0.15 * pat, tail: 0.34 + 0.3 * pat, brow: -0.5 * pat });
+      if (twirl) Object.assign(J, { a1x: 0.55, a1z: 0.3, a1e: 0.55, hipY: HIP - 0.1, l0k: 0.6, l1k: 0.5, a0x: -0.2, a0z: 0.75, a0e: 1.6, plant: 0, world: 1, sz: smooth01(clamp((k.twirl - 0.1) / 0.8, 0, 1)) * Math.PI * 5, jaw: 0.25, brow: 0.6 });
+      if (grow) Object.assign(J, { a1x: 1.1, a1z: 0.3, a1e: 0.5, a0x: 1.1, a0z: 0.3, a0e: 0.5, plant: 0, world: 1, sz: Math.PI / 2, len: 1 + 1.4 * grow, lean: -0.1, brow: -1, lid: 0.1, jaw: 0.3 });
+      if (laugh) Object.assign(J, { hx: -0.5 * laugh, jaw: 0.85 * laugh, lid: 1.2, a0x: 0.55, a0z: -0.1, a0e: 1.7, lean: -0.14, tail: 0.6 });
+      // He turns to the viewer and holds the peach out at arm's length, clear of his body, before the first bite.
+      if (eat) Object.assign(J, k.peach > 0.45 ? { a0x: 1.45, a0z: -0.35, a0e: 1.4, lid: 0.9, brow: -0.4 } : { a0x: 0.35, a0z: 1.35, a0e: 0.3, lid: 0.05, brow: -0.8, jaw: 0.35, hz: -0.18 });
+      if (pluck) Object.assign(J, { a0x: 2.55, a0z: 0.05, a0e: 1.9, lid: 0.9 });
+      if (blow) Object.assign(J, { a0x: 1.45, a0z: -0.05, a0e: 1.9, jaw: 0.3, lean: 0.15 });
+      if (tuck) Object.assign(J, { l0x: 1.5, l0k: 2.1, l1x: 1.4, l1k: 2.0, a0x: 0.9, a0e: 1.7, lean: 0.3, plume: 0.6 });
+      if (joy) Object.assign(J, { a1x: 2.55, a1z: 0.35, a1e: 0.25, a0x: 2.4, a0z: 0.5, a0e: 0.5, plant: 0, sz: -0.2 * f, slide: 0.3, jaw: 0.5, brow: -0.5, tail: 0.6 });
+      if (k.surprise) Object.assign(J, { brow: -1, lid: 0.05, plume: -0.3, jaw: 0.35 });
+      if (sleep) Object.assign(J, { hipY: FEET + 0.4, l0x: 1.35, l0z: 0.8, l0k: 2.2, l1x: 1.35, l1z: 0.8, l1k: 2.2, lean: 0.3, hx: 0.42, a1x: 0.6, a1z: 0.1, a1e: 0.95, a0x: 0.6, a0z: 0.1, a0e: 0.95, plant: 0, sz: Math.PI / 2, sx: 0, lid: 1.45, plume: 0.6, tail: 0.12, jaw: 0, brow: -0.3 });
+      if (air) Object.assign(J, { hipY: HIP + 0.12, a0x: 2.2, a0z: 0.8, a0e: 0.5, a1x: 1.9, a1z: 0.7, a1e: 0.5, l0x: 0.3, l0k: 0.9, l1x: 0.1, l1k: 0.7, plant: 0, sx: 0.3, jaw: 0.5, brow: -1, lid: 0.08, plume: 0.05, lean: -0.1 });
+      // A jab: the staff lies along the aim, drawn back while charging and thrust on release.
+      if (attack) Object.assign(J, { lean: 0.28, a1x: 1.25, a1z: 0.15, a1e: k.firing ? 0.15 : 0.9, a0x: 1.0, a0z: 0.05, a0e: 0.6, l0x: 0.6, l0k: 0.55, l1x: -0.45, l1k: 0.2, plant: 0, world: 1,
+        sz: Math.atan2(-f * Math.cos(k.aim), -Math.sin(k.aim)), slide: k.firing ? 0.8 : -0.3 * k.charge, jaw: k.firing ? 0.5 : 0.1, brow: 1, lid: 0.45, plume: 0.5 });
+
+      const j = S.j, rate = attack ? 60 : 12;
+      for (const key in J) j[key] = ease(j[key] ?? J[key], J[key], rate);
+      S.air = ease(S.air, air, 10);
+      S.yaw = ease(S.yaw, f * (walk || attack ? 1.0 : eat && k.peach <= 0.45 ? 0.1 : 0.6) + k.gazeX * 0.12, attack ? 60 : 7);
+      const bob = Math.sin(t * 2.2) * 0.05 * loop, shakes = laugh * Math.sin(t * 26) * 0.03 * loop, kick = air ? Math.sin(t * 10) * loop : 0;
+      const hop = Math.abs(Math.sin(t * 10)) * 0.16 * joy * loop + (k.surprise ? 0.1 : 0) + (k.pat >= 0 ? petHop(k.pat, 2) * 0.05 : 0) + Math.abs(shakes);
+      root.rotation.y = S.yaw; root.position.y = bob;
+      body.position.y = PIVOT + hop + Math.sin(flip * Math.PI) * 0.35; body.rotation.x = flip * Math.PI * 2;
+      hips.position.y = j.hipY - PIVOT; hips.rotation.y = walk ? Math.sin(t * 3) * 0.05 * loop : 0;
+      const breath = Math.sin(t * (sleep ? 1.2 : 2)) * loop;
+      spine.rotation.set(j.lean + breath * 0.015 + sleep * Math.sin(t * 1.2) * 0.03 * loop, k.gazeX * 0.1 * (1 - sleep), j.roll + shakes);
+      spine.scale.setScalar(1 + breath * 0.008);
+      head.rotation.set(j.hx + k.gazeY * 0.18 * (1 - sleep) + k.tilt * 0.3 + sleep * Math.sin(t * 1.2 - 0.6) * 0.06 * loop + (eat && k.peach > 0.5 ? Math.sin(t * 16) * 0.04 * loop : 0),
+        k.gazeX * 0.32 * (1 - sleep) - asking * 0.35 * f * 0 + lookout * Math.sin(t * 1.3) * 0.35 * loop, j.hz + k.tilt * 0.5 + (pat ? petWag(k.pat, 3) * 0.08 : 0));
+
+      for (const i of [0, 1]) {
+        const arm = arms[i], leg = legs[i], flail = kick * (i ? -1 : 1);
+        arm.a.rotation.set(-(j[`a${i}x`] + flail * 0.45), 0, out(i) * (j[`a${i}z`] + (i ? 0 : rattle * 0.06)));
+        arm.b.rotation.x = -(j[`a${i}e`] + (i === 0 && eat && k.peach > 0.5 ? Math.sin(t * 16) * 0.05 : 0));
+        leg.a.rotation.set(-(j[`l${i}x`] - flail * 0.5), 0, out(i) * j[`l${i}z`]);
+        leg.b.rotation.x = j[`l${i}k`] + (i === 1 && pat ? Math.abs(Math.sin(t * 22)) * 0.7 * pat * loop : 0) + Math.max(0, flail) * 0.5;
+        const eye = eyes[i], shut = k.wink && i === (f > 0 ? 1 : 0) ? 1 : 1 - k.open;
+        const lid = Math.max(j.lid, lerp(0.12, 1.45, shut));
+        eye.lid.rotation.x = lid - 0.45 * (1 - lid / 1.45);   // rolled back when open, so the whole iris shows
+        eye.look.visible = lid < 1.3;
+        eye.look.position.set(k.gazeX * 0.016, -k.gazeY * 0.012, 0);
+        eye.brow.position.y = BROW - Math.min(0, j.brow) * 0.035; eye.brow.rotation.z = out(i) * (-0.3 - Math.max(0, j.brow) * 0.3 + Math.min(0, j.brow) * -0.25);
+        const wind = walk * 0.5 + flip * 0;
+        plumes[i].forEach((link, n) => {
+          if (n) link.rotation.set(-(0.1 + j.plume * 0.26) + Math.sin(t * 3.2 - n * 0.7 + i) * (0.035 + wind * 0.06 + pat * 0.08) * loop, 0, Math.sin(t * 2.1 - n * 0.5 + i * 2) * 0.03 * loop);
+          else link.rotation.set(-0.95 - j.plume * 0.5, 0, out(i) * -0.3);
+        });
+        scarf[i].forEach((link, n) => {
+          if (n) link.rotation.set(Math.sin(t * (4 + walk * 4) - n * 0.9 + i * 1.7) * (0.16 + walk * 0.2) * loop, 0, Math.sin(t * 3.1 - n * 0.6 + i) * 0.1 * loop);
+          else link.rotation.set(-2.25 + walk * 0.65 + j.lean * -0.6, 0, out(i) * -0.25);
+        });
+      }
+      tail.forEach((link, n) => {
+        if (n) link.rotation.set(j.tail * (0.7 + n * 0.08), 0, Math.sin(t * 2.4 - n * 0.6) * (0.1 + pat * 0.12 + S.air * 0.2) * loop);
+        else link.rotation.set(-1.95 + sleep * 0.5, 0, Math.sin(t * 1.7) * 0.2 * loop);
+      });
+      const pant = dry > 0.5 && !drinking ? Math.sin(t * 9) * 0.06 * loop : 0, chew = eat && k.peach > 0.5 ? Math.abs(Math.sin(t * 14)) * 0.3 * loop : 0;
+      jaw.rotation.x = (Math.max(j.jaw, k.gape * 0.5) + pant + chew + laugh * Math.sin(t * 26) * 0.15 * loop) * 0.7;
+      eyeGlow.visible = attack || grow > 0.3; eyeGlow.scale.setScalar(0.5 + (attack ? 0.35 : 0) + grow * 0.25);
+
+      // The staff keeps its own heading whatever the arm does; planted, its foot stays on the cloud.
+      turn.set(j.sx, 0, j.sz); qb.setFromEuler(turn);
+      if (j.world < 0.5) { qa.setFromAxisAngle(UP, S.yaw); qb.premultiply(qa); }
+      if (attack) S.staff.copy(qb); else S.staff.slerp(qb, Math.min(1, k.dt * 14));
+      // It only lengthens once it lies level, so a growing staff never swings up through the speech bubble.
+      const level = at.set(0, 1, 0).applyQuaternion(S.staff).x;
+      S.len = 1 + (j.len - 1) * Math.abs(level) ** 6;
+      shaft.scale.y = LEN * S.len; ends.forEach((end, n) => { end.position.y = (n ? 1 : -1) * (LEN * S.len / 2 - 0.11); });
+      scene.updateMatrixWorld(true);
+      arms[0].hand.getWorldQuaternion(qa); peach.quaternion.copy(qa.invert());
+      const hand = arms[1].hand; hand.getWorldQuaternion(qa); staffPivot.quaternion.copy(qa.invert()).multiply(S.staff);
+      hand.getWorldPosition(at);
+      // Grown, it is centred on the body, so both ends stay inside the window.
+      staffBody.position.y = lerp(lerp(j.slide, clamp(LEN / 2 - (at.y - FEET - bob - 0.04), -0.9, 0.9), j.plant), -at.x * level, clamp(S.len - 1, 0, 1));
+
+      // The cloud is made of water: it thins and greys with thirst, and puffs back up after a drink.
+      const puffed = (1 - 0.32 * dry) * (1 + cheer * 0.22) * (1 - 0.3 * S.air);
+      cloud.scale.set(puffed, puffed * (1 - 0.2 * dry), puffed); cloud.position.y = bob * 0.7 - S.air * 0.25; cloud.rotation.z = -f * walk * 0.07;
+      for (const layer of CLOUDS) { layer.material.color.copy(layer.wet).lerp(layer.parched, dry); layer.material.emissiveIntensity = layer.glow * (1 - dry); }
+      cloud.children.forEach((lump, n) => { lump.position.y += Math.sin(t * 1.6 + n) * 0.0006 * loop; });
+
+      hipGourd.visible = !asking && !sip; handGourd.visible = !hipGourd.visible;
+      handGourd.rotation.set(-1.5 * sip, 0, asking ? Math.PI + rattle * 0.3 : 0);
+      askDrop.visible = !!asking;
+      if (asking) { handGourd.getWorldPosition(at); askDrop.position.set(at.x, at.y + 0.62 + Math.sin(t * 3.9) * 0.07 * loop, at.z); askDrop.scale.setScalar(0.3 + 0.1 * dry); }
+      peach.visible = k.peach > 0.06 && k.peach < 0.94; peach.scale.setScalar(k.peach > 0.5 ? 1 - 0.55 * clamp((k.peach - 0.5) / 0.4, 0, 1) : smooth01(k.peach * 8));
+      const copies = k.clones > 0.42 && k.clones < 0.92 ? hump((k.clones - 0.42) / 0.5) : 0;
+      minis.forEach((mini, n) => {
+        mini.visible = copies > 0;
+        if (mini.visible) { mini.position.set((n - 1) * 0.62 + f * 0.15, FEET - 0.04 + Math.abs(Math.sin(t * 9 + n * 2.1)) * 0.24 * loop, 0.5); mini.rotation.y = Math.sin(t * 5 + n * 2) * 0.6; mini.scale.setScalar(copies * 1.15); }
+      });
+      const poof = k.clones > 0.36 && k.clones < 0.5 ? (k.clones - 0.36) / 0.14 : k.clones > 0.86 && k.clones < 1 ? (k.clones - 0.86) / 0.14 : -1;
+      puffs.forEach((puff, n) => {
+        const a = n / 6 * Math.PI * 2, wisp = walk && n < 3 ? (t * 1.5 + n / 3) % 1 : -1;
+        puff.visible = poof >= 0 || wisp >= 0;
+        if (poof >= 0) { puff.position.set(Math.cos(a) * (0.3 + poof * 0.7) + f * 0.15, FEET + 0.25 + Math.sin(a) * 0.25 * poof, 0.55); puff.scale.setScalar(0.22 * (1 - poof * poof) + 0.02); }
+        else if (wisp >= 0) { puff.position.set(-f * (1.15 + wisp * 0.9), 0.25 + n * 0.08, 0); puff.scale.setScalar(0.17 * (1 - wisp)); }
+      });
+    }
+
+    return {
+      canvas: view,
+      // Renders one frame at the size the pet is drawn, and reports where the ground and the staff's tip landed in it.
+      render(k, pixels) {
+        const wanted = clamp(Math.round(pixels * VIEW), 64, 900);
+        if (Math.abs(wanted - size) > 2 || view.width !== size) {
+          size = wanted; renderer.setSize(size, size, false);
+          const spot = (y) => { at.set(0, y, 0).project(camera); return { x: (at.x * 0.5 + 0.5) * size, y: (0.5 - at.y * 0.5) * size }; };
+          ground = spot(0); perUnit = ground.y - spot(1).y;
+        }
+        pose(k);
+        renderer.render(scene, camera);
+        staffBody.localToWorld(at.set(0, LEN * S.len / 2, 0)).project(camera);
+        return { ground, perUnit, tip: { x: ((at.x * 0.5 + 0.5) * size - ground.x) / perUnit, y: ((0.5 - at.y * 0.5) * size - ground.y) / perUnit } };
+      },
+    };
+  }
+
+  function drawWukong3D(model) {
+    const pose = wukongPose(petR());
+    updatePetGaze(petR(), pose);
+    stageBody({ shadow: false }, (r, t) => {
+      const s = petFace(t), drinking = water.on && water.drinkT > 0 && !s.asleep;
+      const dt = t > wukong3d.t ? Math.min(0.25, t - wukong3d.t) : 0.05;
+      wukong3d.t = t;
+      const aim = Number.isFinite(pet.zapX) ? clamp(Math.atan2(pet.zapY - (pet.y - 1.9 * r), Math.max(1, Math.abs(pet.zapX - pet.x))), -0.75, 0.5) : 0;
+      const frame = model.render({
+        t, dt, f: pose.f, still: reduceMotion ? 0 : 1, tilt: idleGesture.tilt, aim,
+        open: s.open, gape: s.gape, wink: s.wink, lift: s.lift, happy: pet.happy > 0, surprise: pet.surprise > 0, gazeX: petGaze.x, gazeY: petGaze.y,
+        dry: s.thirst, asking: water.on && !state.asleep && state.thirst >= WATER_SHOW, drink: drinking ? 1 - water.drinkT / WATER_DRINK_S : -1,
+        asleep: s.asleep, walking: pet.walking && !s.asleep, air: !!(pet.held || pet.carried), charge: s.charge, firing: s.firing,
+        pat: pet.reactionT > 0 && pet.reaction !== 'alert' ? 1 - pet.reactionT / PET_REACT_T : -1,
+        twirl: actPhase('twirl'), grow: actPhase('grow'), clones: actPhase('clones'), laugh: actPhase('laugh'), flip: actPhase('flip'), peach: actPhase('peach'),
+      }, WUKONG_UNIT * r * (canvas.width / W));
+      const scale = WUKONG_UNIT * r / frame.perUnit;
+      wukong3d.tip = { x: frame.tip.x * WUKONG_UNIT, y: frame.tip.y * WUKONG_UNIT };
+      ctx.drawImage(model.canvas, -frame.ground.x * scale, -frame.ground.y * scale, model.canvas.width * scale, model.canvas.height * scale);
+      if (s.asleep) { ctx.scale(pose.f * r, r); drawPetZs(0.75, -1.9, t, pose.f, wukongShape, WUKONG.gold); }
+    });
+  }
+  function drawWukong() {
+    const model = wukongModel();
+    if (model) drawWukong3D(model); else drawWukongFlat();
+  }
+  // ---------------------------------------------------------------- Wukong, the monkey king
+  const WUKONG = {
+    ink: '#170f0d', tunic: '#9a281c', gold: '#e3ac59',
+    shoe: '#181e2b', cloud: '#fff6d9', staff: '#333943',
+  };
+  const wukongShape = petShaper(WUKONG.ink);
+  const WUKONG_BOB = reduceMotion ? 0 : 0.055, WUKONG_RATE = 2.2;
+  const wukongStage = { shadow: false, bob: WUKONG_BOB, bobRate: WUKONG_RATE };
+  function wukongPose(r) {
+    const pose = petPose(r, { x: 0.106, y: -2.196 + 0.04 * waterLook() + (state.asleep ? 0.1 : 0),
+      mx: WUKONG_LIP.x, my: WUKONG_LIP.y, bob: WUKONG_BOB, rate: WUKONG_RATE });
+    const charging = pet.zapCharge > 0;
+    const grip = [charging ? 0.739 - 0.129 * (1 - pet.zapCharge / Math.max(0.01, pet.zapFull)) : 0.996, -1.562];
+    // Project the grip through the actual stage transform, including lean and squash.
+    if (charging || pet.zap > 0) {
+      const matrix = attackBodyMatrix(wukongStage, () => ctx.scale(pose.f * r, r));
+      const target = matrix.inverse().transformPoint({ x: pet.zapX, y: pet.zapY });
+      pose.angle = Math.atan2(target.y - grip[1], target.x - grip[0]);
+      pose.tip = matrix.transformPoint({ x: grip[0] + 0.19 * Math.cos(pose.angle), y: grip[1] + 0.19 * Math.sin(pose.angle) });
+    }
+    // In 3D the staff's tip is wherever the model put it this frame.
+    if (wukong3d.model && wukong3d.tip && (charging || pet.zap > 0)) pose.tip = { x: pet.x + wukong3d.tip.x * r, y: pet.y + wukong3d.tip.y * r };
+    return { ...pose, grip, tip: pose.tip || pose.mouth };
+  }
+  function wukongMetal(y, height) {
+    const metal = ctx.createLinearGradient(0, y, 0, y + height);
+    metal.addColorStop(0, '#fff2ab');
+    metal.addColorStop(0.28, '#e9ad46');
+    metal.addColorStop(0.6, '#945022');
+    metal.addColorStop(0.84, '#ffd573');
+    metal.addColorStop(1, '#703319');
+    return metal;
+  }
+  function drawWukongStaff(len, width = 0.095) {
+    const h = len / 2, band = Math.min(0.31, len * 0.18);
+    const line = `M${-h} 0H${h}`;
+    wukongShape(line, null, width + 0.014);
+    wukongShape(line, null, width, wukongSilk(0, -width * 0.5, 0, width, '#12100e', '#b4b5af', '#44474a', '#16181b', '#433121'));
+    wukongShape(`M${-h} ${-width * 0.24}H${h}`, null, width * 0.048, '#e3dbc4');
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.translate(h, 0);
+      const end = new Path2D();
+      end.rect(-band, -width * 0.68, band, width * 1.36);
+      wukongShape(end, wukongMetal(-width * 0.68, width * 1.36), 0.024);
+      if (len > 0.5) {
+        for (const x of [-band - 0.06, -band + 0.04, -0.04]) {
+          wukongShape(`M${x}-.067v.134`, null, 0.024, WUKONG.gold);
+        }
+        for (let i = 0; i < 3; i++) {
+          const x = -band * (0.32 + i * 0.16);
+          wukongShape(`M${x}-.058q.06 .043 0 .116`, null, 0.014, '#784416');
+        }
+      }
+      ctx.restore();
+    }
+  }
+  function drawWukongPlumes(t, folded, tilt) {
+    // The shafts sweep back from the crown. Only the free ends drift.
+    for (const side of [-1, 1]) {
+      const wind = reduceMotion ? 0 : Math.sin(t * 2.7 + side) * 0.12;
+      ctx.save();
+      ctx.rotate(tilt);
+      ctx.translate(side * 0.16, -0.224);
+      ctx.rotate(-tilt);
+      ctx.scale(side < 0 ? 1.04 : 0.88, folded ? 0.45 : side < 0 ? 0.57 : 0.76);
+      const tip = 0.35 + wind + (side < 0 ? 0.22 : 0);
+      const shaft = `M0 0C-.1-.96-1.13-.96-1.46 ${tip}`;
+      wukongShape(shaft, null, 0.037, '#35231a');
+      wukongShape(shaft, null, 0.016, '#b7834b');
+      ctx.setLineDash([0.038, 0.072]);
+      wukongShape(shaft, null, 0.036, '#613723');
+      ctx.setLineDash([]);
+      ctx.translate(-1.46, tip);
+      wukongShape('M-.036 .097Q-.122-.302 .283-.523Q.148-.131-.036 .097Z', wukongSilk(0, 0, 0.157, 0.068, '#1b1715', '#92613d', '#221712'), 0);
+      for (let i = 0; i < 38; i++) {
+        const u = i / 38, x = 0.27 * u * u, y = -u * 0.52;
+        const width = 0.086 * Math.sin(Math.PI * u);
+        wukongShape(`M${x - width} ${y + 0.051}L${x} ${y}l${width} .09`, null, 0.009, i % 7 < 2 ? '#c08b4f' : '#3b2419');
+      }
+      ctx.restore();
+    }
+  }
+  // Fixed strand geometry keeps fine hair from shimmering as the head moves.
+  // The face is modelled in local units, with the eye line just above the origin.
+  const WUKONG_HEAD_SCALE = 0.00344;
+  const WUKONG_LIP = { x: 69 * WUKONG_HEAD_SCALE, y: 63 * WUKONG_HEAD_SCALE };
+  function wukongLight(x, y, r, ...colors) {
+    const light = ctx.createRadialGradient(x, y, 0, x, y, r);
+    colors.forEach((color, i) => light.addColorStop(i / (colors.length - 1), color));
+    return light;
+  }
+  function wukongSilk(x, y, dx, dy, ...colors) {
+    const light = ctx.createLinearGradient(x, y, x + dx, y + dy);
+    colors.forEach((color, i) => light.addColorStop(i / (colors.length - 1), color));
+    return light;
+  }
+  const WUKONG_TAIL = [
+    [[0, 0], [-0.62, 0.48], [-1.291, 0.083], [-1.034, -0.404]],
+    [[-1.034, -0.404], [-0.916, -0.649], [-0.688, -0.613], [-0.687, -0.424]],
+  ];
+  function wukongHair() {
+    let seed = 731;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const colors = ['#130e0d', '#332018', '#503021', '#72432b', '#975e39', '#bc8050', '#d99d63', '#fad9a2'];
+    const layer = () => colors.map(() => new Path2D());
+    const mane = layer(), muzzle = layer(), brows = layer(), beard = layer();
+    function lock(group, x, y, dx, dy, width, tone, bend) {
+      const path = group[clamp(Math.floor(tone), 0, colors.length - 1)];
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const mx = x + dx * 0.56 + bend * nx, my = y + dy * 0.56 + bend * ny;
+      path.moveTo(x, y);
+      path.quadraticCurveTo(mx, my, x + dx, y + dy);
+      path.quadraticCurveTo(mx + nx * width, my + ny * width, x + nx * width * 0.45, y + ny * width * 0.45);
+      path.closePath();
+    }
+    for (let i = 0; i < 2100; i++) {
+      const a = random() * Math.PI * 2, u = Math.sin(a), v = Math.cos(a);
+      const radius = 0.68 + random() * 0.47;
+      const x = -12 + 101 * v * radius, y = -7 + 103 * u * radius;
+      const len = (19 + random() * 40) * (0.83 + 0.17 * Math.sin(a * 19));
+      const light = 2.6 - u * 1.68 + v * 0.64 + Math.sin(a * 14) * 0.66 + (random() - 0.5) * 3.75;
+      lock(mane, x, y, len * (v - 0.45), len * (u + 0.19 - v * 0.16), 0.8 + random() * 3.1, light, 8 * v);
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 580; i++) {
+        const u = random(), x = 26 + side * (55 + random() * 28 - u * 29), y = -21 + u * 93;
+        const length = (16 + random() * 40) * (0.83 + 0.18 * Math.sin(31 * u));
+        lock(muzzle, x, y, side * length * (1 - u * 0.6), length * (0.18 + u + 0.25 * random()), 0.42 + random() * 1.45,
+          2.6 + random() * 3.3 + side * 0.65 + Math.sin(11 * u) * 0.6, side * 6);
+      }
+      for (let i = 0; i < 240; i++) {
+        const u = random(), y = -24 - u * 22 - random() * 12;
+        const x = 34 + side * (9 + 49 * u);
+        lock(brows, x, y, side * (9 + random() * 32), -9 - random() * 13, 0.7 + random() * 1.5,
+          1.35 + random() * 3.6 + u, -side * 5);
+      }
+    }
+    for (let i = 0; i < 420; i++) {
+      const x = random() * 98 - 14, u = random();
+      lock(beard, x, 72 + 19 * u - (x - 36) ** 2 * 0.006, (x - 57) * 0.42, 14 + random() * 34,
+        0.5 + random() * 2.2, 1.1 + random() * 4.2, 4);
+    }
+    // Lay short fibres tangent to the same two cubics as the tail.
+    const tail = layer();
+    for (const [a, b, c, d] of WUKONG_TAIL) {
+      for (let i = 0; i < 420; i++) {
+        const u = random(), v = 1 - u;
+        const point = a.map((x, k) => v ** 3 * x + 3 * v * v * u * b[k] + 3 * v * u * u * c[k] + u ** 3 * d[k]);
+        const tangent = a.map((x, k) => v * v * (b[k] - x) + 2 * u * v * (c[k] - b[k]) + u * u * (d[k] - c[k]));
+        const angle = Math.atan2(tangent[1], tangent[0]), off = (random() - 0.5) * 0.12;
+        const x = point[0] - off * Math.sin(angle), y = point[1] + off * Math.cos(angle);
+        const length = random() * 0.064 + 0.013;
+        lock(tail, x, y, Math.cos(angle) * length, Math.sin(angle) * length, 0.004 + random() * 0.005,
+          random() * 3.5 + 1 - off * Math.cos(angle) * 38, off * -0.25);
+      }
+    }
+    const skin = [new Path2D(), new Path2D()];
+    for (let i = 0; i < 2300; i++) {
+      const x = random() * 155 - 55, y = random() * 138 - 56;
+      if (((x - 25) / 81) ** 2 + (y / 91) ** 2 > 1) continue;
+      const r = random() * 0.74 + 0.23;
+      skin[i % 2].rect(x, y, r * 1.38, r);
+    }
+    const wear = [new Path2D(), new Path2D()];
+    for (let i = 0; i < 880; i++) {
+      const x = (random() - 0.5) * 0.84, y = random() * 0.74;
+      const len = 0.003 + random() ** 7 * 0.057;
+      wear[i % 2].moveTo(x, y);
+      wear[i % 2].lineTo(x + len, y - len * (0.4 + random()));
+    }
+    return { mane, muzzle, brows, beard, tail, skin, wear, colors };
+  }
+  let wukongCoat;
+  function wukongTextures() {
+    wukongCoat ??= wukongHair();
+    return wukongCoat;
+  }
+  function drawWukongHair(part) {
+    const coat = wukongTextures();
+    coat[part].forEach((path, i) => {
+      ctx.fillStyle = coat.colors[i];
+      ctx.fill(path);
+    });
+  }
+  function drawWukongEye(s, side, laughing) {
+    ctx.save();
+    ctx.translate(side < 0 ? -9 : 72, side < 0 ? -12 : -16);
+    ctx.scale(side < 0 ? 0.88 : -0.7, 0.89);
+    const p = wukongShape;
+    const open = laughing ? 0 : s.open * (side > 0 ? 1 - s.wink : 1);
+    const alert = pet.surprise > 0 ? 1.6 : 1;
+    p('M-41-24Q-10-25 27 2Q28 31-17 23Q-42 13-41-24', wukongLight(-7, 10, 38, '#170e0c', '#261415', '#663625', '#934b3200'), 0);
+    p('M-30 7Q-12 24 21 10M-26 13Q-11 24 11 17', null, 2, '#be785e');
+    if (open > 0.1) {
+      ctx.save();
+      ctx.scale(1, open * alert);
+      const socket = new Path2D('M-26-6Q-6-11 20 4Q4 12-10 8Q-20 6-26-6Z');
+      p(socket, wukongLight(0, 0, 26, '#ffe09d', '#8d4324', '#26110d'), 3.4, '#160d0a');
+      ctx.clip(socket);
+      const x = 1 - side * (reduceMotion ? 0 : petGaze.x * 8);
+      const y = reduceMotion ? 0 : petGaze.y * 4;
+      p(petDot(x, y, 11), wukongLight(x, y + 3, 11, '#fff6af', '#f6a736', '#b55413', '#311405'), 0);
+      p(petDot(x, y, 5.4), '#080507', 0);
+      p(petDot(x - 3, y - 2, 2.35), '#fff5ce', 0);
+      ctx.restore();
+    } else p('M-25-3Q-8 8 21 4', null, 4, '#21100e');
+    p('M-39-9Q-17-14 19 3Q29 2 30-7Q11-29-46-31Z', wukongSilk(0, -29, -7, 29, '#bc7850', '#6d301c', '#1d0b0c'), 0);
+    p('M-30-10Q-3-7 13 2', null, 2.3, '#190d0a');
+    ctx.restore();
+  }
+  function drawWukongHead(s, laughing, small) {
+    const p = wukongShape;
+    ctx.save();
+    ctx.scale(WUKONG_HEAD_SCALE, WUKONG_HEAD_SCALE);
+    p(petDot(-8, -5, 111), wukongLight(-41, -64, 170, '#c9854c', '#62351d', '#21130f', '#110f10'), 0);
+    if (!small) drawWukongHair('mane');
+    // The near ear sits in front of the swept temple fur.
+    p('M-78-39C-144-96-158 6-99 18Q-72 21-78-39', wukongLight(-117, -32, 52, '#3a1a12', '#8b4531', '#d69367', '#4b2b19'), 3, '#391e15');
+    p('M-117-5C-148-47-102-67-88-19Q-113-42-117-5', wukongLight(-110, -14, 31, '#31110e', '#693221', '#df9768'), 0);
+    p('M-105 1Q-118-27-97-23L-90-3Z', '#32100e', 0);
+    // Brow plane, hollow temples and the two high cheekbones.
+    p('M-74-45Q-42-99 25-78Q94-89 106-35L101 14Q89 68 48 92Q-24 91-57 36Z',
+      wukongLight(37, -34, 132, '#d99463', '#995036', '#51241d', '#160d0c'), 0);
+    p('M-68 2Q-45-10 2 17L21 45L-9 76Q-47 55-68 2', wukongLight(-30, 20, 51, '#d28a63', '#9f5437', '#562616', '#371b13'), 0);
+    p('M62 1Q98 0 99-9Q108 31 79 54Z', wukongLight(92, 9, 33, '#edad7c', '#a35738', '#502217'), 0);
+    if (!small) drawWukongHair('muzzle');
+    // Broad nasal bridge, dark nostrils and compressed folds above the snarl.
+    p('M9-35Q35-22 49-43L79 17L68 41H20L3 20Z', wukongLight(45, -3, 50, '#e5a778', '#99492e', '#581f17', '#37140e00'), 0);
+    for (const side of [-1, 1]) drawWukongEye(s, side, laughing);
+    if (!small) drawWukongHair('brows');
+    p('M27-45Q35-27 31-17M43-50Q36-34 41-23M19-49L29-33', null, 2.2, '#532112');
+    p('M32-41L36-24M47-38L44-28', null, 1.6, '#e8a06d');
+    const gape = laughing ? 24 : s.happy ? 13 : Math.min(24, s.gape * 85);
+    const snarl = s.asleep ? 0 : s.firing || s.charge > 0 ? 17 : s.thirst > 0.6 ? 2 : 10;
+    ctx.save();
+    ctx.translate(0, gape * 0.64);
+    if (!small) drawWukongHair('beard');
+    p('M-2 46Q48 31 93 48L93 73Q79 107 27 93Q0 84-2 46Z', wukongLight(51, 70, 58, '#b77f61', '#6c4133', '#281617'), 0);
+    ctx.restore();
+    p('M-18 46Q-12 12 33 14Q91 5 99 41Q111 75 75 77Q3 80-18 46Z', wukongLight(58, 41, 73, '#e1b48b', '#bc805c', '#86432c', '#411f16'), 0);
+    p('M10 20Q28 8 42 12L69 8Q90 14 80 32Q53 49 21 36Q8 32 10 20', wukongLight(45, 14, 38, '#c18a72', '#824533', '#4b241d', '#2d1410'), 0);
+    p('M13 25C20 13 42 22 41 34Q34 27 24 29Q16 32 13 25M58 33Q61 18 77 18Q88 25 72 27Z', '#120909', 0);
+    p('M30 9Q45 2 65 8M35 4Q45-1 61 3M41 39L47 46', null, 1.9, '#773b29');
+    p('M39 16Q54 18 67 13M23 31Q29 30 36 34', null, 1.6, '#e3aa88');
+    p('M6 33Q-3 41-5 58M12 34Q5 39 4 47M91 31Q98 37 98 47', null, 2.1, '#713827');
+    if (!small) {
+      for (let i = 0; i < 25; i++) {
+        const x = 7 + (i * 11 % 31), y = 37 + (i * 7 % 13);
+        p(petDot(x, y, 0.89), '#582818b0', 0);
+        if (i % 4 === 0) p(`M${x} ${y}q-21-4-43 10`, null, 0.85, '#ffe6baa8');
+      }
+    }
+    ctx.save();
+    const jaws = new Path2D(`M-3 66Q15 ${65 - snarl} 36 ${63 - snarl}Q65 62 94 60Q86 ${65 + gape} 49 ${65 + gape}Q15 ${71 + gape} -3 66Z`);
+    p(jaws, '#210e0e', 3, '#55251f');
+    ctx.clip(jaws);
+    if (gape > 4) p(petDot(49, 91 + gape * 0.5, 17), '#a54f49', 0);
+    if (snarl || gape) {
+      const ivory = wukongSilk(0, 50, 0, 22, '#896c46', '#fff2ce', '#b99b70');
+      for (let i = 0; i < 4; i++) {
+        const x = 38 + 7.4 * i;
+        p(`M${x} 50v13q4 3 8 0V50Z`, ivory, 0.9, '#927251');
+      }
+      p('M18 46Q20 65 32 79L36 47ZM80 49L83 72Q91 64 91 46Z', ivory, 1.2, '#745039');
+    }
+    ctx.restore();
+    p(`M18 ${69 + gape} Q53 ${72 + gape} 81 ${67 + gape}`, null, 2.6, '#eab29282');
+    if (!small) {
+      p(wukongTextures().skin[0], '#1b0b0873', 0);
+      p(wukongTextures().skin[1], '#ffe0b846', 0);
+      p('M-37 4Q-33 19-10 25M-44 7Q-36 22-15 29M-7 35Q-18 36-24 48M84 11L96 6M91 14L97 11', null, 1.17, '#432118a8');
+      p('M-34 12Q-29 20-13 24M-43 11Q-39 22-27 25M7 40Q-4 46-8 57M25 78Q42 85 63 79', null, 1, '#f8bd8a90');
+      p('M-33-65Q-17-45-23-28L-19-29L-26 0L-25 22L-33 38L-23 24L-21 3L-13-39Z', '#71321e88', 0);
+      p('M-31-60L-18-34L-22-17M-25 4L-25 22L-31 33', null, 1.3, '#e8aa77be');
+    }
+    if (!s.asleep && !laughing && !s.happy) {
+      const ivory = wukongSilk(26, 54, 5, 19, '#966a47', '#e6cc9a', '#fff1cb');
+      p('M19 56Q25 70 32 74L34 54Z', ivory, 0.9, '#482419');
+      p('M80 61L82 69L88 60Z', ivory, 0.85, '#482419');
+    }
+    // Gold binding circlet with paired inward volutes.
+    const gold = wukongMetal(-99, 49);
+    p('M-105-61Q-30-91 44-86Q91-88 105-75L103-56Q54-73-106-39Z', gold, 3, '#422008');
+    for (let i = 0; i < 16; i++) {
+      const x = -96 + 12 * i;
+      const y = -70 + ((x - 44) / 31) ** 2;
+      p(`M${x} ${y}l4-6 4 5-4 4Z`, '#87501e', 0.85, '#ffe79a');
+    }
+    p('M-101-57Q11-95 102-71', null, 2, '#fff1b4');
+    const curls = 'M-96-49Q-35-68-3-70C37-77 34-41 12-50C3-55 8-65 14-61M102-62Q86-68 72-65C41-61 54-37 66-48Q73-56 65-55';
+    p(curls, null, 12, '#49250d');
+    p(curls, null, 8, gold);
+    p(curls, null, 1.5, '#ffe3a3');
+    ctx.restore();
+  }
+  // Raised borders, dark recesses and a narrow strip of reflected sky on the steel.
+  function wukongSteel(x, y, r) {
+    return wukongLight(x, y, r, '#a9b1b1', '#606667', '#283037', '#111518', '#3e3731', '#0e0e10');
+  }
+  function wukongBronze(x, y, w, h) {
+    return wukongSilk(x, y, w, h, '#442410', '#a56a2b', '#ffe6a4', '#ab722f', '#53321a', '#cd9043', '#4a2715');
+  }
+  function wukongPlate(path, metal, lip = 0.018) {
+    const p = wukongShape;
+    p(path, metal, lip * 1.8, '#100f0f');
+    p(path, null, lip, '#995d28');
+    ctx.save();
+    ctx.translate(-0.003, -lip * 0.4);
+    p(path, null, lip * 0.36, '#e4bf7f');
+    ctx.restore();
+  }
+  function wukongStud(x, y, r) {
+    wukongShape(petDot(x, y, r), wukongLight(x - r * 0.35, y - r * 0.42, r * 1.36, '#fffbd0', '#c58c4b', '#452915', '#150e0a'), 0.006);
+  }
+  function wukongBoss(x, y, size) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    const p = wukongShape;
+    p(petDot(0, 0, 1), wukongBronze(-0.8, -0.65, 1.5, 1.28), 0.09);
+    p(petDot(0, 0, 0.82), '#251b12', 0.052, '#fae2a1');
+    for (let i = 0; i < 12; i++) {
+      p('M0-.8Q.29-.52 .06-.32Q-.14-.49 0-.8', i < 5 ? '#d89e4d' : '#946032', 0.035, '#f7cb7d');
+      ctx.rotate(Math.PI / 6);
+    }
+    wukongStud(0, 0, 0.38);
+    ctx.restore();
+  }
+  function wukongWear(x, y, size) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    wukongShape(wukongTextures().wear[0], null, 0.0036, '#170b08ad');
+    wukongShape(wukongTextures().wear[1], null, 0.0023, '#fff1c38a');
+    ctx.restore();
+  }
+  function drawWukongArmor() {
+    const p = wukongShape;
+    const steel = wukongSteel(-0.12, -1.77, 0.71);
+    const gold = wukongBronze(-0.32, -1.87, 0.66, 0.53);
+    // Split brocade robe beneath the lamellar skirt.
+    p('M-.29-1.28C-.39-1-.57-.83-.92-.63Q-.79-.56-.66-.59L-.78-.5L-.39-.62L-.22-.46L.021-.624L.23-.505L.42-.74L.29-1.21Z',
+      wukongSilk(-0.76, -1, 1.12, 0.1, '#3e0b0e', '#92231a', '#340c0a', '#150f0e', '#9a2c1b', '#37090c'), 0.009);
+    p('M-.72-.6L-.37-.72L-.227-.522L.02-.678L.221-.568L.37-.76', null, 0.014, '#b87b3b');
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 0.175, -1.164);
+      ctx.rotate(-side * (side > 0 ? 0.64 : 0.48));
+      for (let i = 3; i >= 0; i--) {
+        ctx.save();
+        ctx.translate(0, i * 0.105);
+        wukongPlate('M-.143-.08L.13-.08L.184 .083Q.008 .173-.191 .107Z', wukongSteel(-0.09, 0.01, 0.27), 0.012);
+        for (let j = -2; j <= 2; j++) {
+          const x = j * 0.061, y = 0.07 - 0.015 * Math.abs(j);
+          p(`M${x}-.02v.109`, null, 0.007, '#0e1215');
+          wukongStud(x + 0.017, y, 0.01);
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // Fitted cuirass with a recessed breast mirror and overlapping abdominal plates.
+    wukongPlate('M-.392-1.887Q-.163-2 .056-1.99L.36-1.878L.42-1.597L.258-1.19L-.287-1.162L-.422-1.568Z', steel);
+    for (let row = 2; row >= 0; row--) {
+      ctx.save();
+      ctx.translate(-0.015, -1.518 + row * 0.092);
+      ctx.scale(1 - row * 0.075, 1);
+      wukongPlate('M-.356-.074Q-.06-.003 .35-.081L.318 .059Q.111 .115-.325 .069Z',
+        wukongSilk(0, -0.05, 0, 0.14, '#151311', '#393f40', '#5f686a', '#211d19'), 0.01);
+      for (let i = -4; i <= 4; i++) {
+        const x = i * 0.067;
+        p(`M${x}-.04v.1`, null, 0.008, '#0b0d0e');
+        wukongStud(x + 0.02, 0.042 - x * x * 0.25, 0.009);
+      }
+      ctx.restore();
+    }
+    p('M-.361-1.89Q.02-1.68 .38-1.882L.299-1.731L.057-1.595L-.26-1.716Z',
+      wukongSilk(0, -1.94, 0, 0.29, '#270e09', '#ab331c', '#4d100c', '#170e0c'), 0.014);
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(0.042, -1.613);
+      ctx.scale(side, 1);
+      wukongPlate('M.009 .142Q.3 .101 .388-.071L.374-.269Q.268-.197 .03-.14Z', wukongSteel(0.287, -0.13, 0.32), 0.014);
+      p('M.091 .061Q.351 .029 .313-.117C.287-.189 .189-.092 .257-.052Q.301-.034 .29-.096M.124 .007Q.229-.026 .174-.091Q.143-.133 .127-.064',
+        null, 0.015, gold);
+      ctx.restore();
+    }
+    wukongBoss(0.076, -1.585, 0.157);
+    wukongWear(0.015, -1.817, 0.714);
+    // Sash, hide and bronze buckle.
+    p('M-.32-1.279Q.02-1.224 .312-1.294L.333-1.124Q.038-1.022-.365-1.13Z', wukongSilk(0, -1.29, 0, 0.22, '#2f120b', '#b84b2d', '#610f0a', '#982315', '#230e0b'), 0.015);
+    p('M-.333-1.197Q.07-1.11 .333-1.23M-.3-1.249L.076-1.14', null, 0.013, '#f0985370');
+    p('M-.124-1.118L.172-1.124L.225-.808L.18-.852L.15-.729L.052-.776L-.029-.675L-.133-.799L-.217-.762Z', wukongBronze(-0.18, -1.06, 0.37, 0.05), 0.014);
+    p('M-.119-1.054L.042-1L-.127-1.012ZM.18-.97L-.042-.907L.171-.92ZM-.17-.892L.012-.822L-.16-.859ZM.19-.847L.035-.772L.179-.819Z', '#1e130f', 0);
+    wukongWear(0.015, -1.079, 0.354);
+    wukongBoss(0.043, -1.178, 0.083);
+  }
+  function drawWukongArm(x, y, hand, bend) {
+    const p = wukongShape;
+    const dx = hand[0] - x, dy = hand[1] - y;
+    const elbowX = x + dx * 0.48 - dy * bend, elbowY = y + dy * 0.48 + dx * bend;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(elbowY - y, elbowX - x));
+    ctx.scale(Math.hypot(elbowX - x, elbowY - y) / 0.4, 1);
+    p('M-.04-.113Q.179-.18 .423-.084Q.505-.001 .413 .104Q.144 .155-.061 .112Z',
+      wukongSilk(0, -0.124, 0, 0.248, '#160f0c', '#603920', '#886045', '#422719', '#190f0c'), 0.014);
+    p('M.236-.119Q.318 .027 .232 .121M.292-.112Q.37 .03 .289 .109', null, 0.028, '#2a1c14');
+    ctx.restore();
+    ctx.save();
+    ctx.translate(...hand);
+    ctx.rotate(Math.atan2(elbowY - hand[1], elbowX - hand[0]));
+    ctx.scale(Math.hypot(elbowX - hand[0], elbowY - hand[1]) / 0.37, 1);
+    wukongPlate('M0-.07L.27-.123L.411-.076L.381 .111L.226 .118L0 .076Z', wukongSilk(0, -0.117, 0, 0.24, '#060a0c', '#666d6e', '#27292b', '#161210', '#4f3c24'), 0.014);
+    for (const a of [0.047, 0.089, 0.286, 0.325]) {
+      const b = 0.082 + a * 0.092;
+      p(`M${a} ${-b}Q${a + 0.042} 0 ${a} ${b}`, null, 0.026, wukongMetal(-b, b * 2));
+    }
+    wukongBoss(0.202, 0, 0.068);
+    ctx.restore();
+    // A domed spaulder rides on overlapping lames over the upper arm.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(x > 0 ? 1 : -1, 1);
+    ctx.rotate(Math.atan2((elbowX - x) * Math.sign(x), elbowY - y) * -0.43);
+    for (let i = 2; i >= 0; i--) {
+      ctx.save();
+      ctx.translate(0.03, i * 0.088);
+      wukongPlate('M-.15-.092L.179-.108L.238 .038Q.052 .166-.143 .086Z', wukongSteel(-0.03, -0.038, 0.275), 0.014);
+      for (const offset of [-0.094, 0.028, 0.158]) wukongStud(offset, 0.075 - offset * offset, 0.014);
+      ctx.restore();
+    }
+    wukongPlate('M-.185 .042C-.223-.19-.065-.226 .054-.196Q.219-.173 .315-.274Q.303-.106 .23-.052L.311-.075Q.255 .104 .016 .128Z',
+      wukongBronze(-0.117, -0.2, 0.226, 0.311), 0.018);
+    p('M-.09-.141C-.021-.066 .068-.024 .243-.142Q.172-.032 .081-.021Q.153 .002 .213-.021Q.153 .043-.026 .071Z', '#3b2417', 0.009);
+    p('M.066-.018L.198-.079Q.167-.006 .066-.018', '#f6cc70', 0.004);
+    wukongBoss(-0.044, -0.041, 0.098);
+    wukongWear(0.018, -0.13, 0.386);
+    ctx.restore();
+  }
+  function drawWukongFist(hand) {
+    ctx.save();
+    ctx.translate(...hand);
+    const p = wukongShape;
+    p('M-.129 .005Q-.108-.128 .012-.104L.093-.073L.081 .093Q-.102 .139-.129 .005', '#452a1b', 0.012);
+    ctx.rotate(0.23);
+    for (let i = 0; i < 4; i++) {
+      const y = -0.08 + 0.042 * i;
+      ctx.save();
+      ctx.translate(i === 3 ? -0.023 : 0, y);
+      p('M-.048-.022Q.014-.036 .088-.017Q.129 .012 .078 .026L-.051 .019Z', wukongLight(0.056, -0.014, 0.078, '#c08e63', '#7a4a31', '#301b14'), 0.006);
+      ctx.restore();
+    }
+    p('M-.11-.034Q-.096-.133-.016-.11L.037-.067Q.041-.03-.014-.041L-.06-.048L-.081 .012Z', wukongLight(-0.046, -0.083, 0.093, '#bc885d', '#774734', '#251610'), 0.009);
+    ctx.restore();
+  }
+  function drawWukongBoot(side, air, t) {
+    const p = wukongShape;
+    const hip = side * 0.177;
+    const knee = side > 0 ? [0.548, air ? -0.781 : -1.073] : [-0.463, -0.793];
+    const kick = air && !reduceMotion ? Math.sin(t * 6 + side) * 0.13 : 0;
+    const ankle = [side * (air ? 0.33 : 0.625) + kick, air ? -0.2 : -0.448];
+    ctx.save();
+    ctx.translate(hip, -1.128);
+    ctx.rotate(Math.atan2(knee[1] + 1.128, knee[0] - hip));
+    ctx.scale(Math.hypot(knee[0] - hip, knee[1] + 1.128) / 0.4, 1);
+    p('M0-.151Q.21-.194 .425-.103L.431 .11Q.104 .215-.037 .118Z', wukongSilk(0, -0.16, 0, 0.32, '#140e0d', '#482622', '#251918', '#110f0f'), 0.016);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(...ankle);
+    ctx.rotate(Math.atan2(knee[0] - ankle[0], ankle[1] - knee[1]));
+    const length = Math.hypot(knee[0] - ankle[0], ankle[1] - knee[1]);
+    ctx.scale(1, length / 0.52);
+    wukongPlate('M-.094-.013L-.141-.414L-.113-.522H.122L.092 0Z', wukongSteel(0.072, -0.25, 0.348), 0.018);
+    p('M-.069-.063L-.088-.33L.003-.439L.062-.359L.034-.074L-.012-.329Z', wukongBronze(-0.06, 0, 0.13, 0), 0.009);
+    ctx.restore();
+    wukongBoss(...knee, 0.133);
+    ctx.save();
+    ctx.translate(...ankle);
+    ctx.rotate(air ? side * 0.5 : 0);
+    p('M-.103-.142L.059-.142Q.084-.034 .194-.04Q.295-.06 .311-.116Q.356 .08 .15 .084L-.133 .075Z', wukongSteel(0.014, -0.114, 0.245), 0.014);
+    p('M-.116 .048Q.319 .111 .314-.079M-.091-.082Q-.019-.042 .095-.086', null, 0.023, '#ba864c');
+    ctx.restore();
+  }
+  function drawWukongFlat() {
+    const pose = wukongPose(petR());
+    updatePetGaze(petR(), pose);
+    stageBody(wukongStage, (r, t) => {
+      const drinking = water.on && water.drinkT > 0 && !state.asleep && !pet.zap && !pet.zapCharge;
+      const sip = drinking ? Math.sin(Math.PI * (1 - water.drinkT / WATER_DRINK_S)) : 0;
+      const s = petFace(t), still = reduceMotion ? 0 : 1, moving = pet.walking && !s.asleep, dry = s.thirst, air = pet.held ? 1 : 0;
+      const twirl = drinking ? 0 : actPhase('twirl'), grow = drinking ? 0 : actPhase('grow');
+      const clones = drinking ? 0 : actPhase('clones'), laugh = drinking ? 0 : actPhase('laugh');
+      const tall = Math.sin(grow * Math.PI), laughing = laugh > 0.08 && laugh < 0.92, sit = s.asleep ? 0.2 : 0;
+      const shake = laughing ? still * Math.sin(t * 26) * 0.025 : 0;
+      ctx.scale(pose.f * r, r);
+
+      // The cloud is made of water, so it thins and greys as the owner gets thirsty.
+      ctx.save();
+      const puff = 0.92 + s.stage * 0.04 - 0.28 * dry;
+      ctx.scale(puff, puff);
+      if (moving) for (let i = 0; i < 2; i++) { const q = reduceMotion ? 0.5 : (t * 1.6 + i * 0.5) % 1; ctx.save(); ctx.globalAlpha *= 1 - q; wukongShape(petDot(-1.0 - q * 0.5, -0.2 - i * 0.1, 0.14 * (1 - q * 0.5)), WUKONG.cloud, 0.04); ctx.restore(); }
+      ctx.globalAlpha *= 1 - 0.38 * dry;
+      const cloudBase = mixHex('#ffe0aa', '#a59d97', dry);
+      const cloudLight = mixHex('#fff6d5', '#d0cfcd', dry);
+      for (let i = 0; i < 38; i++) {
+        const x = Math.sin(i * 5.71) * (i < 18 ? 1.02 : 0.76);
+        const y = -0.25 + Math.sin(i * 4.68) * 0.104;
+        const size = 0.226 + 0.115 * Math.sin(i * 3.8);
+        const mist = wukongLight(x, y, size, i < 17 ? '#a88756a2' : cloudBase, i < 17 ? '#be915697' : '#ebc38488', '#e6cc9900');
+        wukongShape(petDot(x, y, size), mist, 0);
+      }
+      for (let i = 0; i < 54; i++) {
+        const x = Math.sin(i * 5.13) * 1.15, y = -0.265 + Math.cos(i * 3.4) * 0.132;
+        const size = 0.12 + 0.064 * Math.sin(i * 2.23);
+        const glow = wukongLight(x, y, size, cloudLight, '#ffe2a066', '#fcdb9200');
+        wukongShape(petDot(x, y, size), glow, 0);
+      }
+      for (const side of [-1, 1]) {
+        const shade = wukongLight(side * 0.652, -0.362, 0.257, '#342414b0', '#57432a00');
+        wukongShape(petDot(side * 0.652, -0.362, 0.257), shade, 0);
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(shake, sit * 0.6 + (laughing ? -Math.abs(still * Math.sin(t * 13)) * 0.04 : 0));
+      ctx.save();
+      ctx.translate(-0.247, -1.068);
+      ctx.rotate(0.22 - dry * 0.38 + still * Math.sin(t * (moving ? 6 : 3)) * 0.14);
+      ctx.scale(1.104 + s.stage * 0.07, 1);
+      const curl = new Path2D();
+      curl.moveTo(...WUKONG_TAIL[0][0]);
+      for (const [, b, c, d] of WUKONG_TAIL) curl.bezierCurveTo(...b, ...c, ...d);
+      wukongShape(curl, null, 0.111, '#4e2d18');
+      drawWukongHair('tail');
+      ctx.restore();
+
+      // Twin silk streamers trail from the knot at the nape.
+      for (const side of [-1, 1]) {
+        const drift = still * Math.sin(t * 3.3 + side) * 0.115;
+        ctx.save();
+        ctx.translate(-0.132, -1.892);
+        ctx.rotate(side * 0.17 + drift);
+        ctx.scale(side > 0 ? 1 : 0.74, 1);
+        const silk = wukongSilk(0, -0.01, -1.69, 0, '#3a100e', '#a12816', '#510c0c', '#841d13', '#380c0b', '#ab2b16', '#490b0c');
+        wukongShape('M0 0C-.51-.42-.94 .31-1.65-.205L-1.493-.038L-1.662-.082L-1.535 .01L-1.782-.035C-.932 .527-.508-.211 0 .17Z', silk, 0);
+        wukongShape('M-.097 .023C-.542-.244-.938 .365-1.47-.01', null, 0.011, '#e0723b');
+        wukongShape('M-.153-.022C-.5-.243-.92 .32-1.487-.044C-.936 .229-.531-.081-.153-.022', '#38080490', 0);
+        ctx.restore();
+      }
+      // Hands, in body space.
+      const attacking = pet.zapCharge > 0 || s.firing;
+      const pluck = clones > 0 && clones < 0.43;
+      const show = !s.asleep && !drinking;
+      let near = [0.874, -1.478], far = [-0.688, -1.269], angle = -1.238, len = 2.656;
+      const headTilt = idleGesture.tilt + (s.asleep ? 0.3 : 0) - tall * 0.22 - sip * 0.24
+        + (laughing ? -0.12 : 0) + (pluck ? 0.1 : 0);
+      ctx.save();
+      ctx.translate(pose.head.x, pose.head.y);
+      drawWukongPlumes(t, s.asleep, headTilt);
+      ctx.restore();
+      const mouthX = pose.head.x + WUKONG_LIP.x * Math.cos(headTilt) - WUKONG_LIP.y * Math.sin(headTilt);
+      const mouthY = pose.head.y + WUKONG_LIP.x * Math.sin(headTilt) + WUKONG_LIP.y * Math.cos(headTilt);
+      const gourdAngle = -1.92 * sip;
+      const gourdX = lerp(1.29, mouthX, sip) - 0.468 * Math.sin(gourdAngle);
+      const gourdY = lerp(-1.308, mouthY, sip) + 0.468 * Math.cos(gourdAngle);
+      if (attacking) { near = pose.grip; angle = pose.angle; len = 0.8; }
+      else if (drinking) near = [gourdX, gourdY];
+      else if (air) { near = [0.918, -1.603]; far = [-0.948, -1.921]; angle = -Math.PI / 2 + still * Math.sin(t * 4) * 0.1; }
+      else if (twirl > 0) { near = [0.96, -1.519]; angle += twirl * Math.PI * 9; len = 2.13; }
+      else if (grow > 0) { near = [0.571, -1.389]; angle = -0.1; len = lerp(2.39, 5.88, tall); }
+      else if (pluck) {
+        const lift = smooth01(clones / 0.15), blow = smooth01((clones - 0.18) / 0.14);
+        far = [lerp(-0.688, -0.234, lift) + blow * 0.723, lerp(-1.269, -2.541, lift) + blow * 0.611];
+      } else if (laughing) far = [-0.271 + Math.sin(t * 20) * 0.07, -2.413];
+      else if (pet.happy > 0) far = [-0.759, -2.2];
+
+      const drawFar = () => {
+        drawWukongArm(-0.388, -1.733, far, -0.35);
+        drawWukongFist(far);
+      };
+      if (!pluck && !laughing) drawFar();
+      drawWukongBoot(-1, air, t);
+      drawWukongBoot(1, air, t);
+
+      // At rest the staff lies over the shoulder, behind the head.
+      const resting = !air && !attacking && twirl <= 0 && grow <= 0;
+      const drawStaff = () => {
+        ctx.save(); ctx.translate(near[0], near[1]); ctx.rotate(angle);
+        ctx.translate(grow > 0 ? -near[0] : attacking ? -0.21 : resting ? 0.12 : 0, 0);
+        drawWukongStaff(len);
+        ctx.restore();
+      };
+      if (show && resting) drawStaff();
+
+      drawWukongArmor();
+      ctx.save();
+      ctx.translate(pose.head.x, pose.head.y);
+      ctx.rotate(headTilt);
+      drawWukongHead(drinking || (clones > 0.28 && clones < 0.45) ? { ...s, happy: false, gape: 0.12 } : s, laughing, false);
+      if (s.asleep) { ctx.save(); ctx.translate(-0.42, -0.2); ctx.rotate(-1.1); drawWukongStaff(0.3, 0.05); ctx.restore(); }
+      ctx.restore();
+
+      if (pluck || laughing) drawFar();
+      if (clones > 0.16 && clones < 0.43) {
+        const blow = smooth01((clones - 0.32) / 0.11);
+        waterAt(far[0] + blow * 0.63, far[1] - 0.08, 1, blow * 3, () => {
+          wukongShape('M0 0Q-.09-.14 .05-.22', null, 0.045);
+          wukongShape('M.05-.22l.06-.04', null, 0.05, WUKONG.gold);
+        });
+      }
+
+      // Near arm and the staff.
+      if (show && !resting) {
+        drawStaff();
+        if (twirl > 0.05 && twirl < 0.95 && !reduceMotion) {
+          ctx.save(); ctx.globalAlpha *= 0.5; ctx.lineCap = 'round';
+          for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.arc(near[0], near[1], 1.01, angle + i * Math.PI - 1.1, angle + i * Math.PI - 0.2); ctx.lineWidth = 0.06; ctx.strokeStyle = WUKONG.gold; ctx.stroke(); }
+          ctx.restore();
+        }
+      }
+      drawWukongArm(0.398, -1.657, near, 0.42);
+      if (drinking) waterAt(gourdX, gourdY, 0.78, gourdAngle, () => WATER_SCENES.wukong.gourd(1 - sip * 0.75, false));
+      drawWukongFist(near);
+      ctx.restore();
+
+      // Stagger the runners along the same oval, with a puff at each finish.
+      for (let i = 0; i < 3; i++) {
+        const lap = (clones - 0.36 - i * 0.055) / 0.46;
+        if (lap <= 0 || lap >= 1.12) continue;
+        const a = Math.min(1, lap) * Math.PI * 2, step = Math.sin(a * 8);
+        const x = 1.21 * Math.cos(a), y = -0.63 + 0.31 * Math.sin(a) - 0.06 * Math.abs(step);
+        if (lap >= 1) {
+          const q = (lap - 1) / 0.12;
+          ctx.save();
+          ctx.globalAlpha *= 1 - q;
+          for (let j = 0; j < 5; j++) {
+            const radius = 0.12 + q * 0.24;
+            wukongShape(petDot(x + Math.cos(j * 1.26) * radius, y + Math.sin(j * 1.26) * radius, 0.1), WUKONG.cloud, 0.03);
+          }
+          ctx.restore();
+          continue;
+        }
+        const size = 0.4 * smooth01(lap / 0.08);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(Math.sin(a) > 0 ? -size : size, size);
+        for (const side of [-1, 1]) {
+          wukongLimbTo(0, 0.48, side * step * 0.36, 0.8 - Math.max(0, side * step) * 0.17, 0.18, 0.1, WUKONG.shoe);
+        }
+        wukongShape('M-.2 .2L-.25 .6H.25L.2 .2Z', WUKONG.tunic, 0.08);
+        drawWukongHead({ ...s, open: 1, wink: 0, happy: true }, false, true);
+        ctx.restore();
+      }
+      if (laughing && !reduceMotion) for (let i = 0; i < 2; i++) { const q = (t * 2.2 + i * 0.5) % 1; ctx.save(); ctx.globalAlpha *= 1 - q; wukongShape(`M${0.62 + q * 0.2} ${-1.7 - i * 0.2 - q * 0.2}l.12-.08`, null, 0.05, WUKONG.gold); ctx.restore(); }
+      if (s.asleep) drawPetZs(0.57, -1.06, t, pose.f, wukongShape, WUKONG.cloud);
+    });
+  }
+  function wukongLimbTo(x0, y0, x1, y1, bend, width, fill) { petLimb(wukongShape, x0, y0, x1, y1, bend, width, fill); }
+  // A lash: something long shoots out to the target and snaps back (a staff, a tongue).
+  function drawPetLash(from, r, k, isBoss, ink, fill, tip) {
+    const tx = pet.zapX, ty = pet.zapY;
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    const p = clamp(1 - k, 0, 1), out = Math.sin(Math.min(1, p / 0.7) * Math.PI / 2) * (p > 0.7 ? 1 - (p - 0.7) / 0.3 : 1);
+    const x = lerp(from.x, tx, out), y = lerp(from.y, ty, out), w = r * (isBoss ? 0.2 : 0.13);
+    ctx.save(); ctx.lineCap = 'round';
+    for (const [width, color] of [[w + r * 0.1, ink], [w, fill]]) { ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(x, y); ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(x, y, w * 0.8, 0, Math.PI * 2); ctx.fillStyle = tip; ctx.fill(); ctx.lineWidth = r * 0.05; ctx.strokeStyle = ink; ctx.stroke();
+    if (p > 0.6) { const q = (p - 0.6) / 0.4; ctx.globalAlpha *= 1 - q; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(tx + Math.cos(a) * r * (0.2 + q * 0.3), ty + Math.sin(a) * r * (0.2 + q * 0.3)); ctx.lineTo(tx + Math.cos(a) * r * (0.35 + q * 0.5), ty + Math.sin(a) * r * (0.35 + q * 0.5)); ctx.lineWidth = r * 0.06; ctx.strokeStyle = tip; ctx.stroke(); } }
+    ctx.restore();
+  }
+  // ---------------------------------------------------------------- Tanuki, the shapeshifter
+  const TANUKI = { ink: '#33241c', fur: '#a9744a', furShade: '#84552f', dark: '#4a3528', cream: '#f3e3c3', creamShade: '#dcc79c', leaf: '#6dae4f', leafShade: '#4c8a3a', wilt: '#b59a54', blush: '#e58f7c', iron: '#5d6b74', ironShade: '#44525a', stone: '#a7aaa3', stoneShade: '#858a84', moss: '#7ea05a', smoke: '#f3efe6', shine: '#fffaf2' };
+  const tanukiShape = petShaper(TANUKI.ink);
+  function tanukiPose(r) {
+    return petPose(r, { x: 0.3, y: -0.92 + (state.asleep ? 0.15 : 0), mx: 0.42, my: 0, rest: 0, lo: -0.7, hi: 0.5 });
+  }
+  function drawTanukiLeaf(wilt = 0) {
+    tanukiShape('M0 0C.2-.22 .46-.16 .56 0C.46 .16 .2 .22 0 0Z', mixHex(TANUKI.leaf, TANUKI.wilt, wilt));
+    tanukiShape('M.04 0H.44M.2 0l.08-.08M.3 0l.08 .08', null, 0.035, mixHex(TANUKI.leafShade, TANUKI.dark, wilt * 0.5));
+  }
+  function drawTanukiTail(wag, droop) {
+    ctx.save(); ctx.translate(-0.42, -0.36); ctx.rotate(-0.5 + wag + droop * 0.9);
+    tanukiShape('M0 0C-.2-.3-.72-.34-.86 0C-.72 .32-.2 .3 0 0Z', TANUKI.fur);
+    tanukiShape('M-.5-.24C-.72-.26-.88-.14-.86 0C-.84 .16-.7 .26-.5 .24C-.6 .08-.6-.08-.5-.24Z', TANUKI.dark, 0.045);
+    ctx.restore();
+  }
+  // The three disguises. Each keeps the tail, because it always forgets the tail.
+  const TANUKI_FORMS = {
+    teapot(t, q) {
+      drawTanukiTail(Math.sin(t * 5) * 0.1, 0);
+      tanukiShape('M.46-.7C.7-.66 .74-.98 .98-1.04L1.02-.92C.86-.86 .84-.5 .5-.46Z', TANUKI.iron);
+      tanukiShape('M-.4-1Q0-1.72 .4-1', null, 0.17);
+      tanukiShape('M-.4-1Q0-1.72 .4-1', null, 0.08, TANUKI.wilt);
+      const pot = new Path2D('M-.64-.56C-.64-.9-.36-1.06 0-1.06C.36-1.06 .64-.9 .64-.56C.64-.2 .4-.04 0-.04C-.4-.04-.64-.2-.64-.56Z');
+      tanukiShape(pot, TANUKI.iron, 0);
+      ctx.save(); ctx.clip(pot); tanukiShape('M-.7-.42Q0-.16 .7-.46V0H-.7Z', TANUKI.ironShade, 0); ctx.restore();
+      tanukiShape(pot);
+      tanukiShape('M-.34-1.02Q0-1.14 .34-1.02', null, 0.07, TANUKI.ironShade);
+      ctx.save(); ctx.translate(-0.06, -1.12); ctx.rotate(-0.5); ctx.scale(0.6, 0.6); drawTanukiLeaf(); ctx.restore();
+      for (const ex of [-0.08, 0.24]) tanukiShape(petDot(ex, -0.66, 0.05 * (Math.sin(t * 3) > 0.9 ? 0.2 : 1)), TANUKI.shine, 0);
+      if (!reduceMotion) for (let i = 0; i < 2; i++) { const k = (t * 0.9 + i * 0.5) % 1; ctx.save(); ctx.globalAlpha *= (1 - k) * q; tanukiShape(petDot(1.06 + Math.sin(k * 5) * 0.06, -1.14 - k * 0.5, 0.07 + k * 0.08), TANUKI.smoke, 0.03); ctx.restore(); }
+    },
+    statue(t) {
+      drawTanukiTail(0, 0);
+      tanukiShape('M-.7-.1H.74V.0H-.7Z', TANUKI.stoneShade);
+      const stone = new Path2D('M-.5-.1C-.62-.52-.5-.9-.32-1.02C-.52-1.3-.32-1.78 .05-1.78C.42-1.78 .62-1.3 .42-1.02C.62-.9 .72-.52 .6-.1Z');
+      tanukiShape(stone, TANUKI.stone, 0);
+      ctx.save(); ctx.clip(stone);
+      tanukiShape('M-.8-.6Q0-.3 .8-.66V0H-.8Z', TANUKI.stoneShade, 0);
+      tanukiShape('M-.5-.3Q-.3-.44-.2-.2Q-.36-.08-.5-.12Z', TANUKI.moss, 0);
+      ctx.restore();
+      tanukiShape(stone);
+      tanukiShape('M-.16-1.4Q-.08-1.34 0-1.4M.2-1.4Q.28-1.34 .36-1.4M.04-1.2Q.12-1.14 .2-1.2', null, 0.045, TANUKI.stoneShade);
+      tanukiShape('M.3-.9L.4-.74L.34-.6', null, 0.035, TANUKI.stoneShade);
+      ctx.save(); ctx.translate(-0.12, -1.8); ctx.rotate(-0.4); ctx.scale(0.62, 0.62); drawTanukiLeaf(); ctx.restore();
+      if (Math.sin(t * 2.2) > 0.86) for (const ex of [-0.08, 0.28]) tanukiShape(petDot(ex, -1.4, 0.045), TANUKI.ink, 0);
+    },
+    cursor(t) {
+      ctx.translate(0, -Math.abs(reduceMotion ? 0 : Math.sin(t * 8)) * 0.1);
+      ctx.save(); ctx.translate(0.3, 0.1); drawTanukiTail(Math.sin(t * 6) * 0.15, 0); ctx.restore();
+      tanukiShape('M-.36-1.78V-.2L-.02-.56L.2 0L.46-.1L.24-.66H.7Z', '#ffffff', 0.08);
+      for (const ex of [-0.2, 0.02]) tanukiShape(petDot(ex, -1.0, 0.045), TANUKI.ink, 0);
+      tanukiShape('M-.18-.84Q-.09-.76 0-.84', null, 0.04);
+    },
+  };
+  function drawTanuki() {
+    const pose = tanukiPose(petR());
+    updatePetGaze(petR(), pose);
+    stageBody({ shadow: false }, (r, t) => {
+      const s = petFace(t), stride = pet.stride || 0, walking = pet.walking && !s.asleep, still = reduceMotion ? 0 : 1;
+      const step = walking ? Math.sin(stride) : 0, dry = s.thirst, air = pet.held ? 1 : 0, sit = s.asleep ? 0.16 : 0;
+      const drum = actPhase('drum'), drumming = drum > 0.1 && drum < 0.9, beat = drumming ? still * Math.sin(drum * Math.PI * 12) : 0;
+      let form = '', p = 0;
+      for (const name of Object.keys(TANUKI_FORMS)) if (actPhase(name) > 0) { form = name; p = actPhase(name); }
+      const changed = form && p > 0.1 && p < 0.88;
+      ctx.scale(pose.f * r, r);
+
+      if (changed) { ctx.save(); TANUKI_FORMS[form](t, Math.min(1, (p - 0.1) * 8)); ctx.restore(); }
+      else {
+        const thrown = s.firing;
+        drawTanukiTail(still * Math.sin(t * (pet.happy > 0 || drumming ? 9 : 2.4)) * 0.12, Math.max(dry * 0.6, air));
+        // Hands, in body space.
+        let near = [0.5 - step * 0.12, -0.6], far = [-0.46 + step * 0.12, -0.62];
+        if (air) { near = [0.72, -1.1]; far = [-0.68, -1.08]; }
+        else if (s.charge > 0) near = [lerp(0.5, 0.2, s.charge), lerp(-0.7, -1.9, s.charge)];
+        else if (s.firing) near = [0.86, -1.0];
+        else if (drumming) { near = [0.34, -0.7 + Math.max(0, beat) * 0.16]; far = [-0.16, -0.7 + Math.max(0, -beat) * 0.16]; }
+        else if (pet.happy > 0) { near = [0.7, -1.2]; far = [-0.66, -1.18]; }
+        petLimb(tanukiShape, -0.34, -0.98 + sit, far[0], far[1] + sit, -0.25, 0.16, TANUKI.dark);
+        for (const [hx, phase] of [[-0.24, Math.PI], [0.26, 0]]) {
+          const swing = walking ? Math.sin(stride + phase) : 0;
+          let fx = hx + swing * 0.17, fy = walking ? -Math.max(0, Math.cos(stride + phase)) * 0.13 : 0;
+          if (s.asleep) fx = hx + 0.3;
+          if (air) { fx = hx + still * Math.sin(t * 5 + phase) * 0.05; fy = 0.05; }
+          petLimb(tanukiShape, hx, -0.36 + sit, fx, fy - 0.08, 0, 0.18, TANUKI.dark);
+          ctx.beginPath(); ctx.ellipse(fx + 0.06, fy - 0.07, 0.17, 0.085, 0, 0, Math.PI * 2);
+          ctx.fillStyle = TANUKI.dark; ctx.fill(); ctx.lineWidth = 0.05; ctx.strokeStyle = TANUKI.ink; ctx.stroke();
+        }
+        // Round body and the famous belly.
+        ctx.save();
+        ctx.translate(0, sit - (walking ? Math.abs(Math.cos(stride)) * 0.04 : 0));
+        ctx.rotate(walking ? step * 0.05 : 0);
+        const thump = drumming ? Math.abs(beat) * 0.05 : 0;
+        const body = new Path2D('M-.58-.7C-.58-1.04-.32-1.2 0-1.2C.32-1.2 .58-1.04 .58-.7C.58-.34 .32-.18 0-.18C-.32-.18-.58-.34-.58-.7Z');
+        tanukiShape(body, TANUKI.fur, 0);
+        ctx.save(); ctx.clip(body); tanukiShape('M-.7-.5Q0-.2 .7-.56V0H-.7Z', TANUKI.furShade, 0); ctx.restore();
+        tanukiShape(body);
+        ctx.beginPath(); ctx.ellipse(0.1, -0.62, 0.37 + thump, 0.37 - thump, 0, 0, Math.PI * 2);
+        ctx.fillStyle = TANUKI.cream; ctx.fill(); ctx.lineWidth = 0.045; ctx.strokeStyle = TANUKI.ink; ctx.stroke();
+        tanukiShape('M.06-.52l.1 .1M.16-.52l-.1 .1', null, 0.04, TANUKI.creamShade);
+        // Head.
+        ctx.save();
+        ctx.translate(0.06, -1.44 + 0.04 * dry + (s.asleep ? 0.06 : 0));
+        ctx.rotate(idleGesture.tilt + (s.asleep ? 0.22 : 0) + (drumming ? beat * 0.04 : 0));
+        for (const ex of [-0.38, 0.4]) { tanukiShape(petDot(ex, -0.32, 0.16), TANUKI.dark); tanukiShape(petDot(ex, -0.3, 0.07), TANUKI.blush, 0); }
+        const head = new Path2D('M-.54 0C-.54-.3-.3-.44 0-.44C.32-.44 .54-.3 .54 0C.54 .26 .32 .4 0 .4C-.3 .4-.54 .26-.54 0Z');
+        tanukiShape(head, TANUKI.fur, 0);
+        ctx.save(); ctx.clip(head);
+        tanukiShape('M-.1 .02C-.1-.12 .44-.14 .46 .04C.48 .3 .3 .46 .16 .46C0 .46-.1 .28-.1 .02Z', TANUKI.cream, 0);
+        ctx.restore();
+        tanukiShape(head);
+        // The mask, eyes, nose and mouth.
+        for (const [ex, front] of [[-0.14, false], [0.24, true]]) {
+          ctx.save(); ctx.translate(ex, -0.1); ctx.rotate(front ? 0.3 : -0.3);
+          ctx.beginPath(); ctx.ellipse(0, 0, 0.17, 0.13, 0, 0, Math.PI * 2); ctx.fillStyle = TANUKI.dark; ctx.fill();
+          ctx.restore();
+          const open = front ? s.open * (1 - s.wink) : s.open;
+          if (open < 0.14) tanukiShape(`M${ex - 0.08}-.1Q${ex} ${s.happy ? -0.2 : -0.04} ${ex + 0.08}-.1`, null, 0.045, TANUKI.cream);
+          else {
+            const px = ex + petGaze.x * 0.03, py = -0.1 + petGaze.y * 0.03;
+            ctx.beginPath(); ctx.ellipse(px, py, 0.075, 0.09 * open, 0, 0, Math.PI * 2); ctx.fillStyle = TANUKI.shine; ctx.fill();
+            tanukiShape(petDot(px + 0.015, py, 0.045 * Math.min(1, open + 0.3)), TANUKI.ink, 0);
+          }
+        }
+        tanukiShape(petDot(0.3, 0.1, 0.06), TANUKI.ink, 0);
+        if (s.gape > 0.01) { ctx.beginPath(); ctx.ellipse(0.22, 0.26, 0.07, 0.025 + s.gape * 0.3, 0, 0, Math.PI * 2); ctx.fillStyle = '#5a2a22'; ctx.fill(); }
+        else tanukiShape(`M.1 .22Q.16 ${0.3 - dry * 0.08} .22 .22Q.28 ${0.3 - dry * 0.08} .34 .22`, null, 0.04);
+        tanukiShape('M-.34 .12h.08', null, 0.05, TANUKI.blush);
+        // The leaf: wilts when thirsty, and leaves the head when it is thrown.
+        if (!thrown) { ctx.save(); ctx.translate(-0.1, -0.44); ctx.rotate(-0.5 + dry * 0.9 + still * Math.sin(t * 2) * 0.05); ctx.scale(0.8, 0.8); drawTanukiLeaf(dry); ctx.restore(); }
+        ctx.restore();
+        ctx.restore();
+        petLimb(tanukiShape, 0.36, -0.98 + sit, near[0], near[1] + sit, 0.25, 0.17, TANUKI.dark);
+        if (drumming && !reduceMotion) for (let i = 0; i < 2; i++) { const k = (drum * 6 + i * 0.5) % 1; ctx.save(); ctx.globalAlpha *= 1 - k; tanukiShape(`M${0.7 + k * 0.25} ${-0.8 + i * 0.3}l.14-.06`, null, 0.05, TANUKI.cream); ctx.restore(); }
+      }
+      // Changing shape always happens inside a puff of smoke.
+      if (form) {
+        const k = p < 0.2 ? p / 0.2 : p > 0.78 ? (p - 0.78) / 0.2 : -1;
+        if (k >= 0 && k <= 1) for (let i = 0; i < 6; i++) {
+          const a = i * 1.05 + 0.4, d = 0.25 + k * 0.6;
+          ctx.save(); ctx.globalAlpha *= 1 - k * k;
+          tanukiShape(petDot(Math.cos(a) * d, -0.85 + Math.sin(a) * d * 0.9, 0.34 * (1 - k * 0.5)), TANUKI.smoke, 0.035);
+          ctx.restore();
+        }
+      }
+      if (s.asleep) drawPetZs(0.75, -1.9, t, pose.f, tanukiShape, TANUKI.cream);
+    });
+  }
+  // ---------------------------------------------------------------- Kitsune, the nine-tail fox
+  const KITSUNE = { ink: '#3a2326', fur: '#fbf6ef', shade: '#e3d6cf', red: '#d2423c', gold: '#f2c14e', goldShade: '#c9942b', fire: '#7fe3e8', fireCore: '#eafdff', unlit: '#cfc3c4', pink: '#f0a3a0', nose: '#3a2326' };
+  const kitsuneShape = petShaper(KITSUNE.ink);
+  function kitsunePose(r) {
+    return petPose(r, { x: 0.7, y: -1.08 + (state.asleep ? 0.5 : 0), mx: 0.56, my: 0.14, rest: 0, lo: -0.7, hi: 0.5 });
+  }
+  // One tail lights for every hour of the day the fox has spent with you, up to all nine.
+  function kitsuneTails(at = now()) {
+    const day = new Date(at).toDateString();
+    if (state.foxDay !== day) { state.foxDay = day; state.foxStart = at; }
+    return clamp(1 + Math.floor((at - state.foxStart) / HOUR), 1, 9);
+  }
+  function drawKitsuneFlame(x, y, size, t, seed) {
+    const lick = reduceMotion ? 0 : Math.sin(t * 9 + seed * 2.1) * 0.12;
+    ctx.save(); ctx.translate(x, y); ctx.scale(size, size);
+    // Bloom: a soft halo so the flame reads as a light, not a sticker.
+    petGlow(0, -0.05, 0.75, KITSUNE.fire);
+    kitsuneShape(`M0 .3C-.3 .3-.34-.04-.14-.26C-.1-.08 .0-.2 ${(0.02 + lick).toFixed(3)}-.56C.3-.3 .36 .3 0 .3Z`, KITSUNE.fire, 0.09);
+    kitsuneShape('M0 .22C-.14 .22-.14 .04 0-.12C.14 .04 .14 .22 0 .22Z', KITSUNE.fireCore, 0);
+    ctx.restore();
+  }
+  function kitsunePouncePhase() { return clamp((actPhase('pounce') - 0.25) / 0.45, 0, 1); }
+  function kitsuneLift() { return 0.5 * Math.sin(kitsunePouncePhase() * Math.PI); }
+  function drawKitsune() {
+    const pose = kitsunePose(petR());
+    updatePetGaze(petR(), pose);
+    stageBody({ shadow: false }, (r, t) => {
+      const s = petFace(t), stride = pet.stride || 0, walking = pet.walking && !s.asleep, still = reduceMotion ? 0 : 1;
+      const dry = s.thirst, air = pet.held ? 1 : 0, lie = s.asleep ? 0.34 : 0;
+      const fan = Math.sin(actPhase('fan') * Math.PI), wisp = actPhase('foxfire'), leap = actPhase('pounce'), groom = Math.sin(actPhase('groom') * Math.PI);
+      const k = kitsunePouncePhase(), crouch = leap > 0 && leap < 0.25 ? Math.sin(leap / 0.25 * Math.PI / 2) : leap >= 0.7 ? 1 - smooth01((leap - 0.7) / 0.3) : 0;
+      const inAir = leap > 0.25 && leap < 0.7, lit = kitsuneTails();
+      ctx.scale(pose.f * r, r);
+      if (leap >= 0.7 && !reduceMotion) for (const side of [-1, 1]) { const q = (leap - 0.7) / 0.3; ctx.save(); ctx.globalAlpha *= 1 - q; kitsuneShape(petDot(0.5 + side * (0.3 + q * 0.4), -0.08 - q * 0.1, 0.1), KITSUNE.shade, 0.03); ctx.restore(); }
+      ctx.save();
+      ctx.translate(0, -kitsuneLift() + crouch * 0.1 + lie);
+      ctx.rotate(inAir ? lerp(-0.4, 0.45, k) : 0);
+
+      // The nine tails, outer ones first so the fan layers toward the middle.
+      const lo = lerp(lerp(lerp(1.45, 2.6, Math.max(dry * 0.8, s.asleep ? 1 : 0)), 3.5, air), 1.2, fan);
+      const hi = lerp(lerp(lerp(3.3, 3.45, Math.max(dry * 0.8, s.asleep ? 1 : 0)), 4.3, air), 3.6, fan);
+      for (const i of [0, 8, 1, 7, 2, 6, 3, 5, 4]) {
+        const sway = still * Math.sin(t * (pet.happy > 0 ? 7 : 1.8) + i * 0.8) * 0.05;
+        ctx.save(); ctx.translate(-0.5, -0.72); ctx.rotate(-(lerp(lo, hi, i / 8) + sway));
+        ctx.scale(1.22, 1.22);
+        kitsuneShape('M0 0C.2-.2 .64-.25 .9 0C.64 .25 .2 .2 0 0Z', KITSUNE.fur);
+        kitsuneShape('M.02 0C.16-.1 .3-.12 .4-.1', null, 0.035, KITSUNE.shade);
+        kitsuneShape('M.56-.18C.74-.16 .87-.07 .9 0C.87 .07 .74 .16 .56 .18C.64 .06 .64-.06 .56-.18Z', i < lit ? KITSUNE.fire : KITSUNE.red, 0.04);
+        if (i < lit) { ctx.translate(1.0, 0); ctx.rotate(Math.PI / 2); drawKitsuneFlame(0, 0, (0.3 + fan * 0.14) * (1 - dry * 0.5) * (s.asleep ? 0.5 : 1), t, i); }
+        ctx.restore();
+      }
+
+      // Four legs: diagonal pairs when walking, tucked when asleep, stretched in a pounce.
+      const legs = [[-0.36, Math.PI, true], [0.3, 0, true], [-0.44, 0, false], [0.38, Math.PI, false]];
+      for (const [hx, phase, far] of legs) {
+        const front = hx > 0, swing = walking ? Math.sin(stride + phase) : 0;
+        let fx = hx + swing * 0.16 + (front ? 0.04 : -0.04), fy = walking ? -Math.max(0, Math.cos(stride + phase)) * 0.12 : 0;
+        if (s.asleep) { fx = hx + (front ? 0.3 : 0.24); fy = -0.3; }
+        if (air) { fx = hx + still * Math.sin(t * 5 + phase) * 0.05; fy = 0.08; }
+        if (inAir) { fx = hx + (front ? 0.36 : -0.34); fy = front ? -0.12 : -0.2; }
+        if (crouch) fy -= crouch * 0.1;
+        if (groom > 0 && front && !far) { fx = lerp(fx, 0.98, groom); fy = lerp(fy, -0.72, groom); }
+        petLimb(kitsuneShape, hx, -0.56, fx, fy - 0.06, front ? -0.12 : 0.2, 0.13, far ? KITSUNE.shade : KITSUNE.fur);
+        if (!(groom > 0.3 && front && !far)) { ctx.beginPath(); ctx.ellipse(fx + 0.04, fy - 0.05, 0.11, 0.065, 0, 0, Math.PI * 2); ctx.fillStyle = far ? KITSUNE.shade : KITSUNE.fur; ctx.fill(); ctx.lineWidth = 0.045; ctx.strokeStyle = KITSUNE.ink; ctx.stroke(); }
+      }
+
+      // Body, chest fluff, red bib and its bell.
+      const body = new Path2D('M-.66-.72C-.66-.98-.4-1.04-.1-1C.2-1.04 .56-1.02 .6-.78C.64-.54 .42-.44 .1-.42C-.2-.38-.66-.44-.66-.72Z');
+      kitsuneShape(body, KITSUNE.fur, 0);
+      ctx.save(); ctx.clip(body); kitsuneShape('M-.8-.56Q0-.36 .8-.6V0H-.8Z', KITSUNE.shade, 0); ctx.restore();
+      kitsuneShape(body);
+      kitsuneShape('M.3-.98L.5-.6L.62-.76L.66-.56L.78-.9Z', KITSUNE.fur, 0.045);
+      kitsuneShape('M.34-.98Q.56-.76 .8-.92', null, 0.1, KITSUNE.red);
+      kitsuneShape(petDot(0.6, -0.76 + still * Math.sin(t * 6) * 0.01, 0.075), KITSUNE.gold, 0.04);
+      kitsuneShape('M.56-.75h.08', null, 0.03, KITSUNE.goldShade);
+
+      // Head.
+      ctx.save();
+      ctx.translate(0.7, -1.08 + 0.05 * dry + (s.asleep ? 0.16 : 0) + groom * 0.1);
+      ctx.rotate(idleGesture.tilt * 0.7 + (s.asleep ? 0.35 : 0) + groom * 0.4 - fan * 0.18);
+      for (const [d, inner] of [['M-.32-.14L-.3-.62L-.04-.32Z', 'M-.25-.26L-.25-.5L-.13-.32Z'], ['M0-.32L.2-.66L.3-.2Z', 'M.1-.32L.19-.52L.24-.28Z']]) { kitsuneShape(d, KITSUNE.fur); kitsuneShape(inner, KITSUNE.red, 0); }
+      kitsuneShape('M-.36 0C-.36-.28-.14-.4 .04-.38C.22-.38 .34-.24 .4-.1L.6 .06C.66 .12 .62 .2 .54 .2C.38 .3 .1 .34-.08 .3C-.2 .28-.3 .3-.4 .22C-.34 .14-.36 .08-.36 0Z', KITSUNE.fur);
+      kitsuneShape('M.12-.3L.17-.22L.12-.14L.07-.22Z', KITSUNE.red, 0);
+      const shut = groom > 0.3;
+      for (const [ex, front] of [[-0.04, false], [0.24, true]]) {
+        const open = shut ? 0 : front ? s.open * (1 - s.wink) : s.open;
+        kitsuneShape(`M${ex - 0.1}-.04Q${ex}-.2 ${ex + 0.12}-.12`, null, 0.045, KITSUNE.red);
+        if (open < 0.14) kitsuneShape(`M${ex - 0.08}-.02Q${ex} ${s.happy || shut ? -0.11 : 0.04} ${ex + 0.09}-.04`, null, 0.045);
+        else {
+          const px = ex + petGaze.x * 0.03, py = -0.03 + petGaze.y * 0.03;
+          ctx.beginPath(); ctx.ellipse(px, py, 0.055, 0.075 * open, 0, 0, Math.PI * 2); ctx.fillStyle = KITSUNE.ink; ctx.fill();
+          kitsuneShape(petDot(px + 0.018, py - 0.025, 0.02), KITSUNE.fur, 0);
+        }
+      }
+      kitsuneShape(petDot(0.58, 0.08, 0.05), KITSUNE.nose, 0);
+      if (s.gape > 0.01) { ctx.beginPath(); ctx.ellipse(0.44, 0.24, 0.07, 0.02 + s.gape * 0.26, -0.2, 0, Math.PI * 2); ctx.fillStyle = '#5a2a22'; ctx.fill(); }
+      else kitsuneShape(`M.3 .2Q.42 ${0.27 - dry * 0.08} .54 .18`, null, 0.04);
+      if (shut) kitsuneShape('M.46 .2Q.56 .36 .62 .22Z', KITSUNE.pink, 0.035);
+      kitsuneShape('M-.2 .12h.08', null, 0.05, KITSUNE.pink);
+      ctx.restore();
+      ctx.restore();
+
+      // Foxfire: three wisps circle the fox, passing behind and in front.
+      if (wisp > 0) {
+        const show = Math.min(1, wisp * 6, (1 - wisp) * 6);
+        for (let i = 0; i < 3; i++) { const a = wisp * Math.PI * 4 + i * 2.094; ctx.save(); ctx.globalAlpha *= show; drawKitsuneFlame(0.1 + Math.cos(a) * 1.15, -0.95 + Math.sin(a) * 0.42, 0.34, t, i + 3); ctx.restore(); }
+      }
+      if (s.asleep) drawPetZs(1.15, -1.3, t, pose.f, kitsuneShape, KITSUNE.fur);
+    });
+  }
+  // ---------------------------------------------------------------- Tengu, the mountain goblin
+  const TENGU = { ink: '#2a1f24', face: '#d8453a', faceShade: '#b2332c', pale: '#e9b3a4', robe: '#f3ead7', robeShade: '#d9ccb0', vest: '#d99a2b', pants: '#2f5d62', pantsShade: '#22474b', wing: '#3a3340', wingShade: '#2a2430', hair: '#f6f2ea', pom: '#f08a3c', wood: '#b98a52', fan: '#f6f2ea', fanShade: '#cfd8c4', leaf: '#7fae5a', wind: '#dff1ee' };
+  const tenguShape = petShaper(TENGU.ink);
+  const TENGU_BOB = 0.06, TENGU_RATE = 1.9;
+  function tenguPose(r) {
+    return petPose(r, { x: 0.08, y: -1.55 + (state.asleep ? 0.1 : 0), mx: 0.8, my: 0.05, rest: 0, lo: -0.7, hi: 0.6, bob: TENGU_BOB, rate: TENGU_RATE });
+  }
+  // A fan of seven feathers on a short handle, drawn from the grip with the feathers pointing up.
+  function drawTenguFan(size = 1) {
+    ctx.save(); ctx.scale(size, size);
+    tenguShape('M0 .26V0', null, 0.13);
+    tenguShape('M0 .26V0', null, 0.06, TENGU.wood);
+    for (const j of [-3, 3, -2, 2, -1, 1, 0]) {
+      ctx.save(); ctx.rotate(j * 0.3);
+      tenguShape('M0 0C-.13-.2-.1-.46 0-.56C.1-.46 .13-.2 0 0Z', j % 2 ? TENGU.fanShade : TENGU.fan, 0.04);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function drawTenguWing(flap, fill) {
+    ctx.rotate(flap);
+    tenguShape('M0 0C-.3-.52-.9-.62-1.12-.32L-.9-.3L-1.02-.04L-.78-.1L-.84 .16L-.6 .04L-.6 .28L-.36 .12Z', fill);
+    tenguShape('M-.18-.12Q-.5-.34-.86-.3M-.2 0Q-.5-.1-.76-.06', null, 0.035, TENGU.ink);
+  }
+  function drawTengu() {
+    const pose = tenguPose(petR());
+    updatePetGaze(petR(), pose);
+    stageBody({ shadow: false, bob: TENGU_BOB, bobRate: TENGU_RATE }, (r, t) => {
+      const s = petFace(t), still = reduceMotion ? 0 : 1, dry = s.thirst, air = pet.held ? 1 : 0;
+      const gust = actPhase('gust'), spin = actPhase('whirl'), clack = actPhase('clack'), huff = Math.sin(actPhase('huff') * Math.PI);
+      const proud = huff > 0.2, swing = gust > 0 ? smooth01(clamp((gust - 0.3) / 0.2, 0, 1)) : 0;
+      ctx.scale(pose.f * r, r);
+      ctx.translate(0, -0.16);
+      // Whirl: the whole goblin turns on the spot with leaves caught in its wind.
+      const turn = spin > 0 ? Math.cos(spin * Math.PI * 4) : 1;
+      if (spin > 0 && !reduceMotion) for (let i = 0; i < 5; i++) { const a = spin * Math.PI * 6 + i * 1.257; if (Math.sin(a) < 0) { ctx.save(); ctx.translate(Math.cos(a) * 1.1, -0.9 + Math.sin(a) * 0.3 - i * 0.12 + 0.24); ctx.rotate(a); tenguShape('M-.1 0Q0-.1 .1 0Q0 .1-.1 0Z', TENGU.leaf, 0.035); ctx.restore(); } }
+      ctx.save();
+      ctx.scale(Math.abs(turn) < 0.12 ? 0.12 * (turn < 0 ? -1 : 1) : turn, 1);
+
+      // Wings: a slow beat that keeps it up, a frantic one when held, folded when asleep.
+      const beat = s.asleep ? 0.9 : still * Math.sin(t * (air ? 16 : pet.walking ? 9 : 5)) * (air ? 0.5 : 0.28) + dry * 0.5;
+      ctx.save(); ctx.translate(-0.08, -1.02); ctx.scale(0.92, 0.92); drawTenguWing(beat * 0.8 + 0.25, TENGU.wingShade); ctx.restore();
+      ctx.save(); ctx.translate(-0.2, -0.98); drawTenguWing(beat, TENGU.wing); ctx.restore();
+
+      // Hands.
+      let near = [0.58, -0.6], far = [-0.36, -0.7], fanTurn = 0.8;
+      if (air) { near = [0.6, -1.25]; far = [-0.5, -1.2]; fanTurn = 0.2; }
+      else if (s.asleep) { near = [0.3, -0.72]; fanTurn = 1.9; }
+      else if (s.charge > 0) { near = [lerp(0.5, -0.1, s.charge), lerp(-0.78, -1.5, s.charge)]; fanTurn = lerp(0.5, -1.0, s.charge); }
+      else if (s.firing) { near = [0.72, -0.86]; fanTurn = 1.5; }
+      else if (gust > 0) { near = [lerp(-0.1, 0.72, swing), lerp(-1.5, -0.86, swing)]; fanTurn = lerp(-1.0, 1.5, swing); }
+      else if (proud || clack > 0) { near = [0.02, -0.74]; far = [0.14, -0.8]; fanTurn = -0.3; }
+      else if (pet.happy > 0) { near = [0.66, -0.7]; fanTurn = 0.8 + still * Math.sin(t * 12) * 0.5; }
+      else fanTurn = 0.8 + dry * 0.7 + still * Math.sin(t * 2.2) * 0.12;
+
+      petLimb(tenguShape, -0.24, -0.98, far[0], far[1], -0.25, 0.14, TENGU.robeShade);
+      tenguShape(petDot(far[0], far[1], 0.085), TENGU.faceShade, 0.045);
+
+      // Legs and one-toothed sandals; they kick in turn for the clack.
+      for (const [hx, fill, side] of [[-0.15, TENGU.faceShade, 0], [0.16, TENGU.face, 1]]) {
+        const kick = clack > 0 ? Math.max(0, still * Math.sin(clack * Math.PI * 10 + side * Math.PI)) * 0.16 : air ? still * Math.sin(t * 6 + side * 3) * 0.06 : 0;
+        const fx = hx + kick * 0.6, fy = -0.04 - kick;
+        petLimb(tenguShape, hx, -0.36, fx, fy - 0.06, 0, 0.12, fill);
+        tenguShape(`M${fx - 0.13} ${fy}H${fx + 0.2}`, null, 0.13);
+        tenguShape(`M${fx - 0.13} ${fy}H${fx + 0.2}`, null, 0.06, TENGU.wood);
+        tenguShape(`M${fx + 0.03} ${fy + 0.03}V${fy + 0.15}`, null, 0.12);
+        tenguShape(`M${fx + 0.03} ${fy + 0.03}V${fy + 0.15}`, null, 0.05, TENGU.wood);
+        if (kick > 0.1) tenguShape(`M${fx + 0.3} ${fy + 0.06}l.1-.05M${fx + 0.3} ${fy + 0.16}l.11 .03`, null, 0.04, TENGU.wind);
+      }
+      // Hermit's robe, vest with pom-poms, and short trousers.
+      tenguShape('M-.32-.54H.32L.36-.24H.05L0-.42L-.05-.24H-.36Z', TENGU.pants);
+      const robe = new Path2D('M-.34-.5C-.44-.84-.3-1.12 0-1.12C.3-1.12 .44-.84 .34-.5Q0-.4-.34-.5Z');
+      tenguShape(robe, TENGU.robe, 0);
+      ctx.save(); ctx.clip(robe); tenguShape('M-.5-.66Q0-.46 .5-.7V-.3H-.5Z', TENGU.robeShade, 0); ctx.restore();
+      tenguShape(robe);
+      tenguShape('M-.16-1.08L.02-.52M.2-1.06L.06-.52', null, 0.1, TENGU.vest);
+      for (const [px, py] of [[-0.1, -0.86], [0.15, -0.84], [-0.03, -0.66], [0.1, -0.64]]) tenguShape(petDot(px, py, 0.06), TENGU.pom, 0.035);
+
+      // Head: red face, long nose, white brows and hair, a small black cap.
+      ctx.save();
+      ctx.translate(0.08, -1.42 + 0.04 * dry + (s.asleep ? 0.1 : 0));
+      ctx.rotate(idleGesture.tilt + (s.asleep ? 0.3 : 0) - (proud ? 0.3 * huff : 0));
+      const skin = mixHex(TENGU.face, TENGU.pale, dry * 0.8);
+      tenguShape('M-.3-.2C-.5-.1-.52 .2-.44 .36L-.32 .24L-.3 .4L-.18 .26Z', TENGU.hair);
+      tenguShape(petDot(0, 0, 0.38), skin);
+      tenguShape('M.26-.06C.6-.14 .88-.06 .9 .04C.88 .14 .6 .14 .28 .14Z', skin);
+      tenguShape('M.34 .02H.74', null, 0.035, mixHex(TENGU.faceShade, TENGU.pale, dry * 0.6));
+      tenguShape('M-.04-.42h.22l.05 .13h-.32Z', TENGU.wing, 0.045);
+      tenguShape('M-.3-.2Q.06-.38 .34-.18', null, 0.035);
+      for (const [ex, front] of [[-0.1, false], [0.16, true]]) {
+        const open = front ? s.open * (1 - s.wink) : s.open;
+        if (open < 0.14 || proud) tenguShape(`M${ex - 0.08}-.04Q${ex} ${s.happy && !proud ? -0.13 : 0.02} ${ex + 0.08}-.04`, null, 0.045);
+        else {
+          const px = ex + petGaze.x * 0.03, py = -0.04 + petGaze.y * 0.03;
+          ctx.beginPath(); ctx.ellipse(px, py, 0.05, 0.07 * open, 0, 0, Math.PI * 2); ctx.fillStyle = TENGU.ink; ctx.fill();
+        }
+        tenguShape(`M${ex - 0.12} ${-0.2 + (front ? 0.05 : -0.02)}Q${ex} ${-0.26 - s.gape * 0.2} ${ex + 0.12} ${-0.2 + (front ? -0.02 : 0.05)}`, null, 0.13);
+        tenguShape(`M${ex - 0.12} ${-0.2 + (front ? 0.05 : -0.02)}Q${ex} ${-0.26 - s.gape * 0.2} ${ex + 0.12} ${-0.2 + (front ? -0.02 : 0.05)}`, null, 0.07, TENGU.hair);
+      }
+      if (s.gape > 0.01) { ctx.beginPath(); ctx.ellipse(0.2, 0.25, 0.07, 0.02 + s.gape * 0.26, 0, 0, Math.PI * 2); ctx.fillStyle = '#4a1a1c'; ctx.fill(); }
+      else tenguShape(`M.08 .24Q.2 ${0.2 + (s.happy ? 0.1 : -0.02) - dry * 0.04} .32 .24`, null, 0.045);
+      // A proud huff sends steam out of the nose.
+      if (proud && !reduceMotion) for (let i = 0; i < 2; i++) { const q = (t * 1.6 + i * 0.5) % 1; ctx.save(); ctx.globalAlpha *= (1 - q) * huff; tenguShape(petDot(0.98 + q * 0.3, 0.02 - q * 0.2, 0.06 + q * 0.07), TENGU.wind, 0.03); ctx.restore(); }
+      ctx.restore();
+
+      // Near arm and the feather fan.
+      ctx.save(); ctx.translate(near[0], near[1]); ctx.rotate(fanTurn); ctx.translate(0, -0.22); drawTenguFan(0.95); ctx.restore();
+      petLimb(tenguShape, 0.26, -0.98, near[0], near[1], 0.28, 0.15, TENGU.robe);
+      tenguShape(petDot(near[0], near[1], 0.09), skin, 0.045);
+      ctx.restore();
+
+      if (spin > 0 && !reduceMotion) for (let i = 0; i < 5; i++) { const a = spin * Math.PI * 6 + i * 1.257; if (Math.sin(a) >= 0) { ctx.save(); ctx.translate(Math.cos(a) * 1.1, -0.9 + Math.sin(a) * 0.3 - i * 0.12 + 0.24); ctx.rotate(a); tenguShape('M-.1 0Q0-.1 .1 0Q0 .1-.1 0Z', TENGU.leaf, 0.035); ctx.restore(); } }
+      // The gust itself: three streaks that leave the fan and fade.
+      if (gust > 0.4 && !reduceMotion) for (let i = 0; i < 3; i++) { const q = clamp((gust - 0.4 - i * 0.06) / 0.45, 0, 1); if (q > 0 && q < 1) { ctx.save(); ctx.globalAlpha *= 1 - q; tenguShape(`M${0.8 + q * 0.5} ${-1.2 + i * 0.26}q.2-.1 .34 0`, null, 0.06, TENGU.wind); ctx.restore(); } }
+      if (s.asleep) drawPetZs(0.8, -1.95, t, pose.f, tenguShape, TENGU.hair);
+    });
+  }
+  // ---------------------------------------------------------------- Kasa, the umbrella ghost
+  const KASA = { ink: '#231a33', paper: '#6c5aa8', paperShade: '#54448a', dry: '#b9a98f', dryShade: '#9c8c72', rib: '#efe6cf', patch: '#e0a94a', skin: '#f2d3b6', skinShade: '#d9b596', wood: '#b98a52', tongue: '#ef7d8f', tongueShade: '#d75f74', eye: '#fffaf0', rain: '#8fd3f4', spark: '#ffe9a8' };
+  const kasaShape = petShaper(KASA.ink);
+  function kasaShowering(phase) {
+    return !reduceMotion && phase > 0.15 && phase < 0.9;
+  }
+  function kasaPose() {
+    const twirl = actPhase('spin'), rain = actPhase('rain');
+    const envelope = (p) => smooth01(p * 5) * smooth01((1 - p) * 5);
+    const o = state.asleep ? 0 : Math.max(pet.held || !pet.grounded ? 1 : 0, envelope(twirl), envelope(rain));
+    const hop = pet.walking && !state.asleep ? Math.abs(Math.sin(pet.stride || 0)) : 0;
+    const squash = pet.walking && !state.asleep ? Math.max(0, 0.3 - hop) * 0.3 : 0;
+    const tilt = state.asleep ? 0.5 : pet.held && !reduceMotion ? Math.sin(pet.t * 2.4) * 0.12 : 0;
+    const spin = Math.max(0.15, Math.abs(Math.cos(twirl * Math.PI * 4)));
+    const eyeY = lerp(-1.25, -1.56, o);
+    return { f: pet.facing || 1, head: { x: 0.08, y: eyeY }, tongue: { x: 0.06, y: eyeY + 0.3 },
+      o, rain, hop, squash, tilt, spin };
+  }
+  function kasaBodyTransform(pose, r) {
+    ctx.scale(pose.f * r, r);
+    ctx.rotate(pose.tilt);
+    ctx.translate(0, -pose.hop * 0.2);
+    ctx.scale(1 + pose.squash, 1 - pose.squash);
+  }
+  function kasaTongueOrigin(r) {
+    // Only the lash aims at the target. Its root stays on the unrotated face.
+    const pose = kasaPose();
+    const matrix = attackBodyMatrix({ shadow: false }, () => {
+      kasaBodyTransform(pose, r);
+      ctx.scale(pose.spin, 1);
+    });
+    return matrix.transformPoint(pose.tongue);
+  }
+  function drawKasa() {
+    const pose = kasaPose();
+    updatePetGaze(petR(), pose);
+    stageBody({ shadow: false }, (r, t) => {
+      const s = petFace(t), walking = pet.walking && !s.asleep, still = reduceMotion ? 0 : 1, dry = s.thirst;
+      const { o, rain, hop, spin, tongue: root } = pose, eyeY = pose.head.y;
+      const lick = actPhase('lick'), peek = actPhase('peek');
+      const hiding = peek > 0.12 && peek < 0.72, popped = peek >= 0.72;
+      const T = lerp(-2.0, -1.86, o), w = lerp(0.36, 1.12, o), H = lerp(-0.72, -1.3, o), mid = lerp(T, H, 0.55);
+      kasaBodyTransform(pose, r);
+
+      // The handle is its one leg, ending in a wooden sandal.
+      const knee = walking ? (0.5 - hop) * 0.16 : s.asleep ? 0 : still * Math.sin(t * 2) * 0.02;
+      petLimb(kasaShape, 0, H + 0.04, 0.02, -0.12, knee, 0.15, KASA.skin);
+      kasaShape('M-.16-.07H.26', null, 0.14); kasaShape('M-.16-.07H.26', null, 0.07, KASA.wood);
+      kasaShape('M-.04-.03V.0M.14-.03V.0', null, 0.12); kasaShape('M-.04-.03V.0M.14-.03V.0', null, 0.05, KASA.wood);
+
+      // Canopy, turned edge-on and back while it twirls.
+      ctx.save();
+      ctx.scale(spin, 1);
+      const paper = mixHex(KASA.paper, KASA.dry, dry), shade = mixHex(KASA.paperShade, KASA.dryShade, dry);
+      let d = `M0 ${T}C${w * 0.6} ${T} ${w} ${mid} ${w} ${H}`;
+      const lift = 0.06 + o * 0.1;
+      for (let i = 0; i < 4; i++) { const x0 = w - i * w / 2, x1 = x0 - w / 2; d += `Q${(x0 + x1) / 2} ${H - lift} ${x1} ${H}`; }
+      d += `C${-w} ${mid} ${-w * 0.6} ${T} 0 ${T}Z`;
+      const canopy = new Path2D(d);
+      kasaShape(`M0 ${T}V${T - 0.16}`, null, 0.13); kasaShape(`M0 ${T}V${T - 0.16}`, null, 0.06, KASA.wood);
+      kasaShape(canopy, paper, 0);
+      ctx.save(); ctx.clip(canopy);
+      kasaShape(`M${-w} ${T}C${-w * 0.2} ${T} ${-w * 0.1} ${H} ${-w * 0.5} ${H + 0.1}H${-w}Z`, shade, 0);
+      for (const rx of [-0.5, 0, 0.5]) kasaShape(`M0 ${T}Q${rx * w * 0.9} ${mid} ${rx * w} ${H}`, null, 0.03, KASA.rib);
+      // A stitched patch, which splits when the paper dries out.
+      kasaShape(`M${w * 0.42} ${H - 0.34}l.2-.04l.04 .2l-.2 .04Z`, KASA.patch, 0.035);
+      if (dry > 0.4) kasaShape(`M${-w * 0.5} ${mid}l.1 .14l-.08 .1l.1 .14`, null, 0.035, KASA.ink);
+      ctx.restore();
+      kasaShape(canopy);
+
+      // Face: one big eye, and a mouth that is mostly tongue.
+      if (!hiding) {
+        const open = s.asleep ? 0 : s.open * (1 - s.wink), wide = popped ? 1.25 : 1 + (pet.surprise > 0 ? 0.2 : 0);
+        if (open < 0.14) kasaShape(`M-.12 ${eyeY}Q.08 ${eyeY + (s.happy ? -0.16 : 0.1)} .28 ${eyeY}`, null, 0.05);
+        else {
+          ctx.beginPath(); ctx.ellipse(0.08, eyeY, 0.2 * wide, 0.2 * wide * open, 0, 0, Math.PI * 2);
+          ctx.fillStyle = KASA.eye; ctx.fill(); ctx.lineWidth = 0.05; ctx.strokeStyle = KASA.ink; ctx.stroke();
+          const px = 0.08 + petGaze.x * 0.08, py = eyeY + petGaze.y * 0.07;
+          kasaShape(petDot(px, py, 0.085 * Math.min(1, open + 0.2)), KASA.ink, 0);
+          kasaShape(petDot(px + 0.03, py - 0.03, 0.028), KASA.eye, 0);
+        }
+        const my = root.y, out = lick > 0 ? Math.sin(lick * Math.PI) : 0;
+        if (!s.asleep) {
+          const len = s.firing ? 0.04 : 0.22 + dry * 0.3 + s.gape * 0.2 + (rain > 0 ? 0.1 : 0), wag = still * Math.sin(t * (dry > 0.3 ? 7 : 2.5)) * 0.05;
+          const tongue = out > 0
+            ? `M${root.x} ${my}C.4 ${my + 0.3} ${0.5 + out * 0.5} ${my + 0.1 - out * 0.3} ${0.3 + out * 0.75} ${my - out * 0.5}`
+            : `M${root.x} ${my}C${0.02 + wag} ${my + len * 0.5} ${0.24 + wag} ${my + len * 0.6} ${0.2 + wag * 2} ${my + len}`;
+          kasaShape(tongue, null, 0.23); kasaShape(tongue, null, 0.14, KASA.tongue);
+        }
+        kasaShape(`M-.14 ${my - 0.02}Q.06 ${my + (s.happy || rain > 0 ? 0.12 : 0.05)} .28 ${my - 0.02}`, null, 0.05);
+      }
+      ctx.restore();
+
+      // Two small arms out of the canopy, tucked away while it pretends to be an umbrella.
+      if (!hiding && !s.asleep) for (const side of [-1, 1]) {
+        const ax = side * w * 0.86 * spin, ay = lerp(T, H, 0.78), up = pet.happy > 0 || popped || o > 0.5 ? -0.2 : 0.12 + dry * 0.08;
+        const hx = ax + side * 0.26, hy = ay + up + still * Math.sin(t * 3 + side) * 0.02;
+        petLimb(kasaShape, ax, ay, hx, hy, side * 0.2, 0.1, KASA.skin);
+        kasaShape(petDot(hx, hy, 0.07), KASA.skin, 0.04);
+      }
+      if (popped && !reduceMotion) { const q = (peek - 0.72) / 0.28; ctx.save(); ctx.globalAlpha *= 1 - q; for (let i = 0; i < 6; i++) { const a = i * 1.047; kasaShape(`M${0.08 + Math.cos(a) * (0.5 + q * 0.2)} ${-1.25 + Math.sin(a) * (0.5 + q * 0.2)}l${Math.cos(a) * 0.14} ${Math.sin(a) * 0.14}`, null, 0.05, KASA.spark); } ctx.restore(); }
+      // Its own small shower, which it is very pleased to stand under.
+      if (kasaShowering(rain)) for (let i = 0; i < 6; i++) {
+        const q = (t * 1.8 + i * 0.37) % 1, x = -0.95 + i * 0.38, y = lerp(T - 0.75, T + 0.3 + Math.abs(x) * 0.5, q);
+        if (q < 0.85) kasaShape(`M${x} ${y}l-.03 .14`, null, 0.05, KASA.rain);
+        else { const k = (q - 0.85) / 0.15; ctx.save(); ctx.globalAlpha *= 1 - k; kasaShape(`M${x - 0.1 - k * 0.06} ${y - k * 0.1}l.05 .06M${x + 0.1 + k * 0.06} ${y - k * 0.1}l-.05 .06`, null, 0.04, KASA.rain); ctx.restore(); }
+      }
+      if (s.asleep) { ctx.rotate(-0.5); drawPetZs(-0.4, -1.4, t, pose.f, kasaShape, KASA.rib); }
+    });
+  }
   // ---------------------------------------------------------------- Koji, the wind monk
   const KOJI = { ink: '#2c1e2e', robe: '#6b4269', shade: '#4e2e4d', trim: '#8a5c88', sash: '#c45b6e', scarf: '#f2ead9', scarfShade: '#d8ccb4', skin: '#e6c3a5', parasol: '#e5d4b3', rib: '#8c5344', rim: '#b84a48', wind: '#b8e0d8', windDeep: '#6aaea3' };
   const kojiShape = petShaper(KOJI.ink);
@@ -14334,6 +16828,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
   function skeinPose(r) {
     return petPose(r, { x: 0.34, y: -1.42 + (state.asleep ? 0.24 : 0), mx: 0.22, my: 0.08, rest: 0, lo: -0.65, hi: 0.65 });
   }
+  function skeinLift() { return Math.sin(actPhase('swing') * Math.PI) * 0.28; }
   function drawSkein() {
     const pose = skeinPose(petR());
     updatePetGaze(petR(), pose);
@@ -14343,7 +16838,7 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
       const swingAct = actPhase('swing'), flourishAct = actPhase('flourish');
       ctx.scale(pose.f * r, r);
       if (swingAct > 0) {
-        ctx.translate(Math.sin(swingAct * Math.PI * 2) * 0.14, -Math.sin(swingAct * Math.PI) * 0.28);
+        ctx.translate(Math.sin(swingAct * Math.PI * 2) * 0.14, -skeinLift());
         ctx.rotate(Math.sin(swingAct * Math.PI * 2) * 0.12);
       }
 
@@ -20148,6 +22643,12 @@ if (!(DESKTOP && (state.species === 'dragon' || state.species === 'spiderman' ||
     { id: 'marrow', name: 'Marrow', tag: 'Jellyfish Diver', icon: 'avatars/marrow.png', accent: '#e2674f', bg: '#1f3242', border: 'rgba(226,103,79,0.45)', special: 'Bubble Cannon' },
     { id: 'pip', name: 'Pip', tag: 'Paper Courier', icon: 'avatars/pip.png', accent: '#35669c', bg: '#2c3a4d', border: 'rgba(53,102,156,0.55)', special: 'Paper Darts' },
     { id: 'tarn', name: 'Tarn', tag: 'Storm Warden', icon: 'avatars/tarn.png', accent: '#c97b42', bg: '#1e2833', border: 'rgba(201,123,66,0.45)', special: 'Thunder Ring' },
+    { id: 'kappa', name: 'Kappa', tag: 'River Imp', icon: 'avatars/kappa.png', accent: '#6fb86a', bg: '#16302a', border: 'rgba(111,184,106,0.45)', special: 'Dish Splash' },
+    { id: 'wukong', name: 'Wukong', tag: 'Monkey King', icon: 'avatars/wukong.png', accent: '#c8362e', bg: '#2e1512', border: 'rgba(200,54,46,0.45)', special: 'Staff Jab' },
+    { id: 'tanuki', name: 'Tanuki', tag: 'Shapeshifter', icon: 'avatars/tanuki.png', accent: '#a9744a', bg: '#2a1d15', border: 'rgba(169,116,74,0.45)', special: 'Leaf Blade' },
+    { id: 'kitsune', name: 'Kitsune', tag: 'Nine-Tail Fox', icon: 'avatars/kitsune.png', accent: '#d2423c', bg: '#2a1618', border: 'rgba(210,66,60,0.45)', special: 'Foxfire' },
+    { id: 'tengu', name: 'Tengu', tag: 'Mountain Goblin', icon: 'avatars/tengu.png', accent: '#d8453a', bg: '#2a1517', border: 'rgba(216,69,58,0.45)', special: 'Fan Gust' },
+    { id: 'kasa', name: 'Kasa', tag: 'Umbrella Ghost', icon: 'avatars/kasa.png', accent: '#6c5aa8', bg: '#1c1730', border: 'rgba(108,90,168,0.45)', special: 'Tongue Lash' },
     { id: 'koji', name: 'Koji', tag: 'Wind Monk', icon: 'avatars/koji.png', accent: '#9b5c8e', bg: '#2c1e2e', border: 'rgba(155,92,142,0.45)', special: 'Wind Palm' },
     { id: 'rivet', name: 'Rivet', tag: 'Armoured Inventor', icon: 'avatars/rivet.png', accent: '#2f6250', bg: '#1b2621', border: 'rgba(214,164,73,0.45)', special: 'Hot Bolt' },
     { id: 'skein', name: 'Skein', tag: 'Rooftop Acrobat', icon: 'avatars/skein.png', accent: '#d9a536', bg: '#1e1c24', border: 'rgba(217,165,54,0.45)', special: 'Ribbon Snap' },

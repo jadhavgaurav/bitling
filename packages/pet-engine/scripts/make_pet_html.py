@@ -20,6 +20,14 @@ def patch(src: str, old: str, new: str) -> str:
     return src.replace(old, new)
 
 
+def three_block() -> str:
+    """The three.js subset the 3D pets use, as inert text: the page parses it only when a 3D pet is drawn."""
+    lib = (Path(__file__).resolve().parent.parent / "vendor" / "three.pet.min.js").read_text(encoding="utf-8")
+    if "</script" in lib:
+        raise SystemExit("vendor/three.pet.min.js would close its own script tag")
+    return f'\n<script type="text/plain" id="pet-three">{lib}</script>'
+
+
 def build(source: Path, target: Path) -> None:
     s = source.read_text(encoding="utf-8")
 
@@ -548,6 +556,7 @@ def build(source: Path, target: Path) -> None:
         + s.split("<style>", 1)[0]
         + "</head>\n<body>\n<style>"
         + s.split("<style>", 1)[1]
+        + three_block()
         + "\n</body>\n</html>\n"
     )
     target.write_text(doc, encoding="utf-8")

@@ -10,6 +10,7 @@ import argparse
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 MACOS = ROOT / "apps" / "macos"
 body = (MACOS / "web" / "bitling.html").read_text(encoding="utf-8")
+three = (ROOT / "packages" / "pet-engine" / "vendor" / "three.pet.min.js").read_text(encoding="utf-8")
 
 page = f"""<!doctype html>
 <html lang="en">
@@ -27,6 +28,7 @@ page = f"""<!doctype html>
 <body>
 <script>window.__demoControls = true;</script>
 {body}
+<script type="text/plain" id="pet-three">{three}</script>
 </body>
 </html>
 """

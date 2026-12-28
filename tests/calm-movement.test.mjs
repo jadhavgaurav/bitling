@@ -174,7 +174,7 @@ test('lively new pets roam freely like Olaf and trigger spontaneous actions', as
     const html = (await readFile(generated, 'utf8')).replace('  // ---------------------------------------------------------------- boot',
       `window.__lively = { pet, state, update, handleFlight, originalAct, SPECIES, bubble };
   // ---------------------------------------------------------------- boot`);
-    for (const id of ['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash']) {
+    for (const id of ['tarn', 'koji', 'rivet', 'skein', 'moth', 'dash', 'kappa', 'wukong', 'tanuki', 'kitsune', 'tengu', 'kasa']) {
       const page = await browser.newPage({ viewport: { width: 320, height: 360 } });
       await page.addInitScript(({ id }) => {
         window.requestAnimationFrame = () => 0;
